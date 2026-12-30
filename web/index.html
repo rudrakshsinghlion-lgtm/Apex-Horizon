@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Apex Horizon 3D</title>
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="stylesheet" href="./assets/styles.css" />
+  <script src="./assets/worker_bundle.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="impact-flash"></div>
+
+  <!-- Full-bleed Ferrari 458 Loading Screen -->
+  <div id="loading-screen">
+    <div class="splash-bg" style="background-image: url('./splash_bg.jpg');"></div>
+    <div class="splash-vignette"></div>
+    <div class="splash-footer">
+      <div class="splash-title-row">
+        <span class="splash-kicker">HORIZON 3D</span>
+        <span class="splash-sub">Expanded Open World • Real Physics</span>
+      </div>
+      <div class="progress-track">
+        <div id="loading-bar" class="progress-fill"></div>
+      </div>
+      <div id="loading-status" class="loader-status">Initializing HDRI sky &amp; open world...</div>
+    </div>
+  </div>
+
+  <!-- Interactive World Map & Fast Travel Modal -->
+  <div id="map-modal" class="modal-overlay hidden">
+    <div class="modal-card map-card">
+      <div class="modal-head">
+        <h3>Open World Map — Tap Landmark to Travel</h3>
+        <button id="btn-close-map" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="map-layout">
+        <canvas id="worldmap-canvas" width="320" height="320"></canvas>
+        <div id="landmark-list" class="landmark-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Credits Modal -->
+  <div id="credits-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>3D Assets &amp; Credits</h3>
+        <button id="btn-close-credits" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Ferrari 458 Italia</strong> &mdash; by <em>vicent091036</em> (Three.js examples), <strong>CC BY 4.0</strong>.</p>
+        <p><strong>Car Concept</strong> &mdash; Khronos glTF Sample Assets, <strong>CC BY 4.0</strong>.</p>
+        <p><strong>Land Cruiser Overland, Baja Truck, Jeep 4x4, Powerboat, Motor Yacht, Drone &amp; Campfire</strong> &mdash; <em>Mint.gg</em>, <strong>CC0 1.0</strong>.</p>
+        <p><strong>Tall Sailing Ship, Mossy Boulders, Wooden Crates, Dandelions, Snow/Cliff/Grass PBR Maps, HDRIs, Fern &amp; Shrub</strong> &mdash; <em>Poly Haven</em>, <strong>CC0 1.0</strong>.</p>
+        <p><strong>Branching Trees</strong> &mdash; <em>@dgreenheck/ez-tree</em> by Daniel Greenheck, <strong>MIT</strong>.</p>
+        <p><strong>Engine</strong> &mdash; Three.js (MIT), Google Draco Decoder (Apache 2.0), 120Hz Web Worker Physics.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Server Mode Modal -->
+  <div id="server-modal" class="modal-overlay hidden">
+    <div class="modal-card server-card">
+      <div class="modal-head">
+        <h3>Game Server Mode</h3>
+        <button id="btn-close-server" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="server-modal-status" class="server-status-line">Running built-in 120Hz physics — no PC needed.</p>
+        <button id="btn-use-local" class="server-local-btn" type="button">PLAY OFFLINE (BUILT-IN)</button>
+        <div class="server-divider"><span>OR OPTIONAL ONLINE SERVER</span></div>
+        <input id="server-url-input" class="server-input" type="text" spellcheck="false" autocomplete="off" placeholder="ws://127.0.0.1:8080" />
+        <div class="server-preset-row">
+          <button id="btn-preset-local" class="hud-pill" type="button"><span class="pill-tag">PHONE/TERMUX</span><span>127.0.0.1:8080</span></button>
+          <button id="btn-preset-emu" class="hud-pill" type="button"><span class="pill-tag">EMU</span><span>10.0.2.2:8080</span></button>
+        </div>
+        <div class="server-action-row">
+          <button id="btn-server-connect" class="server-connect-btn" type="button">CONNECT ONLINE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Max Speed Limiter Modal (Tap Speedometer) -->
+  <div id="speed-modal" class="modal-overlay hidden">
+    <div class="modal-card speed-card">
+      <div class="modal-head">
+        <h3>Max Speed Limit</h3>
+        <button id="btn-close-speed" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="speed-lim-readout">
+          <span id="speed-lim-val">400</span>
+          <span class="speed-lim-unit">KM/H</span>
+        </div>
+        <input id="speed-lim-slider" class="speed-slider" type="range" min="40" max="400" step="5" value="400" />
+        <div class="speed-range-labels"><span>40</span><span>150</span><span>280</span><span>400 MAX</span></div>
+        <div class="speed-preset-row">
+          <button class="speed-preset-btn" data-kmh="60" type="button">60</button>
+          <button class="speed-preset-btn" data-kmh="120" type="button">120</button>
+          <button class="speed-preset-btn" data-kmh="180" type="button">180</button>
+          <button class="speed-preset-btn" data-kmh="250" type="button">250</button>
+          <button class="speed-preset-btn" data-kmh="320" type="button">320</button>
+          <button class="speed-preset-btn max" data-kmh="400" type="button">400 MAX</button>
+        </div>
+        <button id="btn-apply-speed" class="server-connect-btn" type="button">SET LIMIT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main HUD — Center screen 100% open -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="left-stack">
+        <div id="minimap-btn" class="minimap-wrap" title="Open World Map (N)">
+          <canvas id="minimap" width="144" height="144"></canvas>
+        </div>
+        <div id="hud-zone" class="zone-pill">VALLEY SCENIC HIGHWAY</div>
+        <div id="hud-surf" class="surf-pill">ASPHALT</div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-server" class="hud-pill" title="Game Server Mode">
+          <span id="srv-dot" class="srv-dot on"></span>
+          <span class="pill-tag">SRV</span>
+          <span id="label-server">LOCAL</span>
+        </button>
+        <button id="btn-camera" class="hud-pill" title="Camera View (C)">
+          <span class="pill-tag">CAM</span>
+          <span id="label-camera">CHASE</span>
+        </button>
+        <button id="btn-time" class="hud-pill" title="Sky &amp; Time (T)">
+          <span class="pill-tag">SKY</span>
+          <span id="label-time">GOLDEN</span>
+        </button>
+        <button id="btn-car" class="hud-pill" title="Switch Vehicle / Boat / Drone (V)">
+          <span class="pill-tag" id="tag-car">CAR</span>
+          <span id="label-car">APEX 458</span>
+        </button>
+        <button id="btn-lights" class="hud-pill" title="Headlights (L)">
+          <span class="pill-tag">LIGHTS</span>
+          <span id="label-lights">AUTO</span>
+        </button>
+        <button id="btn-gfx" class="hud-pill" title="Graphics Preset (G)">
+          <span class="pill-tag">GFX</span>
+          <span id="label-gfx">HIGH</span>
+        </button>
+        <button id="btn-audio" class="hud-pill" title="Audio (M)">
+          <span class="pill-tag">SFX</span>
+          <span id="label-audio">ON</span>
+        </button>
+        <button id="btn-map" class="hud-pill" title="World Map (N)">
+          <span class="pill-tag">MAP</span>
+        </button>
+        <button id="btn-credits" class="hud-pill" title="Credits">
+          <span class="pill-tag">INFO</span>
+        </button>
+        <button id="btn-reset" class="hud-pill warn" title="Reset to Road (R)">
+          <span class="pill-tag">RESET</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="touch-steer-group" id="touch-left-controls">
+        <button id="btn-steer-left" class="touch-btn steer-btn" aria-label="Steer Left">
+          <svg viewBox="0 0 24 24" width="32" height="32"><path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+        </button>
+        <button id="btn-steer-right" class="touch-btn steer-btn" aria-label="Steer Right">
+          <svg viewBox="0 0 24 24" width="32" height="32"><path fill="currentColor" d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+        </button>
+      </div>
+
+      <div class="right-cluster">
+        <button id="speedo-btn" class="speedo-gauge" type="button" aria-label="Speedometer — Tap to set max speed limit">
+          <svg class="tach-svg" viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="rpmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="68%" stop-color="#fbbf24" />
+                <stop offset="100%" stop-color="#ef4444" />
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="49" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="round"
+              stroke-dasharray="231 308" transform="rotate(135 60 60)" />
+            <circle id="hud-rpm-arc" cx="60" cy="60" r="49" fill="none" stroke="url(#rpmGrad)" stroke-width="8" stroke-linecap="round"
+              stroke-dasharray="231 308" stroke-dashoffset="208" transform="rotate(135 60 60)" />
+          </svg>
+          <div class="speedo-center">
+            <span id="hud-speed">0</span>
+            <span class="speed-unit">KM/H</span>
+            <span id="hud-gear" class="gear-badge">N</span>
+            <span id="hud-lim-badge" class="lim-badge">MAX 400</span>
+          </div>
+        </button>
+
+        <div class="touch-pedal-group" id="touch-right-controls">
+          <div id="drone-alt-group" class="drone-alt-group hidden-el">
+            <button id="btn-alt-up" class="touch-btn alt-btn" aria-label="Ascend">UP ▲</button>
+            <button id="btn-alt-down" class="touch-btn alt-btn" aria-label="Descend">DN ▼</button>
+          </div>
+          <button id="btn-handbrake" class="touch-btn drift-btn" aria-label="Drift">DRIFT</button>
+          <button id="btn-brake" class="touch-btn pedal-btn brake-btn" aria-label="Brake / Reverse">BRAKE</button>
+          <button id="btn-gas" class="touch-btn pedal-btn gas-btn" aria-label="Accelerate">GAS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

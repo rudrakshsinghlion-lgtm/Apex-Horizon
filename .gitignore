@@ -1,0 +1,9 @@
+# Local build/previous APK binaries (latest release APK is published in GitHub Releases)
+*.apk
+*.idsig
+*.jks
+*.keystore
+
+# OS / editor scratch
+.DS_Store
+node_modules/
