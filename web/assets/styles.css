@@ -334,3 +334,47 @@ html, body {
   .drift-btn { width: 46px; height: 48px; font-size: 8.5px; }
   .alt-btn { width: 50px; height: 36px; font-size: 8.5px; }
 }
+
+/* PWA Install & Offline Pack UI */
+.hud-pill.pwa-ready { border-color: #34d399a6; box-shadow: 0 0 12px #10b98144; }
+.splash-install-btn {
+  margin-top: 10px;
+  cursor: pointer;
+  color: #fff;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid #34d39999;
+  background: linear-gradient(90deg, #059669 0%, #10b981 100%);
+  box-shadow: 0 8px 22px #05966944;
+}
+.splash-install-btn:active { transform: scale(0.96); }
+.pwa-card { width: min(440px, 92vw); }
+.pwa-hint { color: #cbd5e1d9 !important; font-size: 11.5px !important; line-height: 1.5; }
+.pwa-cache-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #060a12d9;
+  border: 1px solid #ffffff22;
+}
+.pwa-cache-title { font-size: 10px; font-weight: 900; letter-spacing: 0.14em; color: #fbbf24; margin-bottom: 8px; }
+.pwa-progress-track { width: 100%; height: 6px; border-radius: 999px; background: #ffffff1f; overflow: hidden; margin-bottom: 7px; }
+.pwa-progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #059669 0%, #34d399 100%); transition: width 0.2s; }
+.pwa-cache-text { font-size: 11px !important; color: #e2e8f0d9 !important; margin-bottom: 10px !important; }
+.pwa-cache-btn {
+  width: 100%;
+  cursor: pointer;
+  color: #fff;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #38bdf880;
+  background: linear-gradient(90deg, #0284c7 0%, #0ea5e9 100%);
+}
+.pwa-cache-btn:disabled { opacity: 0.65; cursor: default; }
+

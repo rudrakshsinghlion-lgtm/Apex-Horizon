@@ -5,6 +5,7 @@ An ultra-realistic 3D open-world driving, boating, sailing, and aerial drone exp
 ## Play & Download
 
 - **Play in Browser (GitHub Pages):** [https://rudrakshsinghlion-lgtm.github.io/Apex-Horizon/](https://rudrakshsinghlion-lgtm.github.io/Apex-Horizon/)
+- **Install as App (PWA — Offline Ready):** Open the GitHub Pages link on Android Chrome, desktop Chrome/Edge, or iOS Safari, tap **GET / APP** in the top bar (or browser *Install app* / *Add to Home Screen*), and optionally download the full **Offline 3D Asset Pack (~34 MB, 125 files)** for airplane-mode play.
 - **Download Android APK (v7.0):** [ApexHorizon3D-v7-OpenWorld.apk](https://github.com/rudrakshsinghlion-lgtm/Apex-Horizon/blob/main/ApexHorizon3D-v7-OpenWorld.apk) (32 MB)
   - Signed with the v5–v7 keystore (if upgrading from v4 or older, uninstall the previous app first if Android reports a signature conflict).
 

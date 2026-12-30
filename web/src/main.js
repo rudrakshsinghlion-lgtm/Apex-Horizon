@@ -29,6 +29,7 @@ import { createVehicleFactory } from './vehicles.js';
 import { createParticleSystem } from './particles.js';
 import { createAudioSystem } from './audio.js';
 import { createNetClient } from './netClient.js';
+import { initPwa } from './pwa.js';
 
 const SURF_LABELS = ['ASPHALT', 'TIMBER', 'GRAVEL', 'GRASS', 'SAND', 'ROCK', 'SNOW', 'WATER'];
 
@@ -117,6 +118,7 @@ function damp(a, b, rate, dt) {
 }
 
 (async function boot() {
+  initPwa();
   setProgress(14, 'Loading ultra-realistic PBR wood, rock & snow...');
   const tex = await loadAllTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 

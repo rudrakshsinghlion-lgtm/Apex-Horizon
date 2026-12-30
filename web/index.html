@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Apex Horizon 3D</title>
   <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <meta name="theme-color" content="#090d14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Apex Horizon" />
   <link rel="stylesheet" href="./assets/styles.css" />
   <script src="./assets/worker_bundle.js"></script>
   <script type="module" src="./src/main.js"></script>
@@ -26,6 +33,7 @@
         <div id="loading-bar" class="progress-fill"></div>
       </div>
       <div id="loading-status" class="loader-status">Initializing HDRI sky &amp; open world...</div>
+      <button id="btn-splash-install" class="splash-install-btn hidden-el" type="button">INSTALL APP</button>
     </div>
   </div>
 
@@ -111,6 +119,29 @@
     </div>
   </div>
 
+  <!-- PWA Install & Offline Pack Modal -->
+  <div id="pwa-modal" class="modal-overlay hidden">
+    <div class="modal-card pwa-card">
+      <div class="modal-head">
+        <h3>Install App &amp; Offline Mode</h3>
+        <button id="btn-close-pwa" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="pwa-status" class="server-status-line">Play &amp; save Apex Horizon 3D for offline use.</p>
+        <p id="pwa-hint" class="pwa-hint">Open your browser menu and choose &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;.</p>
+        <button id="btn-pwa-native" class="server-local-btn hidden-el" type="button">INSTALL APP</button>
+        <div class="pwa-cache-box">
+          <div class="pwa-cache-title">OFFLINE 3D ASSET PACK</div>
+          <div class="pwa-progress-track">
+            <div id="pwa-cache-bar" class="pwa-progress-fill"></div>
+          </div>
+          <p id="pwa-cache-text" class="pwa-cache-text">Checking offline cache...</p>
+          <button id="btn-pwa-cache" class="pwa-cache-btn" type="button">DOWNLOAD OFFLINE PACK (~34 MB)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Main HUD — Center screen 100% open -->
   <div id="hud" class="hidden">
     <div class="hud-top">
@@ -154,6 +185,10 @@
         </button>
         <button id="btn-map" class="hud-pill" title="World Map (N)">
           <span class="pill-tag">MAP</span>
+        </button>
+        <button id="btn-install" class="hud-pill" title="Install App / Offline Pack">
+          <span id="install-dot" class="srv-dot"></span>
+          <span id="label-install" class="pill-tag">APP</span>
         </button>
         <button id="btn-credits" class="hud-pill" title="Credits">
           <span class="pill-tag">INFO</span>
