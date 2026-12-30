@@ -1,5 +1,7 @@
 import {
   PLAYABLE_LIMIT_X,
+  PLAYABLE_MIN_X,
+  PLAYABLE_MAX_X,
   PLAYABLE_LIMIT_Z,
   NORTH_BRIDGE_CX,
   NORTH_BRIDGE_Z,
@@ -93,14 +95,26 @@ export function createPhysicsSim() {
   }
 
   function resetPlayer(p) {
-    const { sample } = world.highway.findClosest(p.x, p.z);
-    p.x = sample.pt.x;
-    p.z = sample.pt.z;
-    p.y = world.sampleSurfaceHeight(p.x, p.z);
+    if (p.x >= 915 && p.x <= 1600 && Math.abs(p.z + 15) < 40) {
+      p.z = -15;
+      p.y = world.sampleSurfaceHeight(p.x, p.z, 8.0);
+      p.yaw = Math.PI * 0.5;
+    } else if (p.x > 1600) {
+      const { sample } = world.outerLoop.findClosest(p.x, p.z);
+      p.x = sample.pt.x;
+      p.z = sample.pt.z;
+      p.y = world.sampleSurfaceHeight(p.x, p.z, sample.pt.y);
+      p.yaw = Math.atan2(sample.tan.x, sample.tan.z);
+    } else {
+      const { sample } = world.highway.findClosest(p.x, p.z);
+      p.x = sample.pt.x;
+      p.z = sample.pt.z;
+      p.y = world.sampleSurfaceHeight(p.x, p.z);
+      p.yaw = Math.atan2(sample.tan.x, sample.tan.z);
+    }
     p.vy = 0;
     p.vx = 0;
     p.vz = 0;
-    p.yaw = Math.atan2(sample.tan.x, sample.tan.z);
     p.yawRate = 0;
     p.pitch = 0;
     p.roll = 0;
@@ -128,6 +142,7 @@ export function createPhysicsSim() {
     p.pendingCol = null;
     p.joltPitch = 0;
     p.joltRoll = 0;
+    p.camMaxY = 9999;
     p.lastSafeX = p.x;
     p.lastSafeZ = p.z;
   }
@@ -195,15 +210,29 @@ export function createPhysicsSim() {
         const climbMax = Math.min(34, 14 + droneMax * 0.25);
         p.vy = damp(p.vy, clamp(vClimbIn, -1, 1) * climbMax, 6.2, dt);
 
-        p.x = clamp(p.x + p.vx * dt, -PLAYABLE_LIMIT_X + 10, PLAYABLE_LIMIT_X - 10);
+        p.x = clamp(p.x + p.vx * dt, PLAYABLE_MIN_X + 10, PLAYABLE_MAX_X - 10);
         p.z = clamp(p.z + p.vz * dt, -PLAYABLE_LIMIT_Z + 10, PLAYABLE_LIMIT_Z - 10);
         p.y += p.vy * dt;
 
-        // Hard terrain / water clearance floor + sky ceiling
-        const groundBelow = Math.max(0.0, world.sampleSurfaceHeight(p.x, p.z));
-        const minAlt = groundBelow + 1.6;
+        // Hard terrain / water clearance floor + tunnel roof/wall clamp + sky ceiling
+        const dTun = world.sampleTunnel(p.x, p.z);
+        const insideDTun = dTun.inTunnel && p.y < dTun.y + dTun.height + 1.5 && Math.abs(dTun.dz) < dTun.halfW + 1.0;
+        const groundBelow = insideDTun ? dTun.y : Math.max(0.0, world.sampleSurfaceHeight(p.x, p.z, p.y));
+        const minAlt = groundBelow + (insideDTun ? 1.1 : 1.6);
         if (p.y < minAlt) { p.y = minAlt; if (p.vy < 0) p.vy = 0; }
-        if (p.y > 290) { p.y = 290; if (p.vy > 0) p.vy = 0; }
+        if (insideDTun) {
+          const maxDTunY = dTun.y + dTun.height - 1.1;
+          if (p.y > maxDTunY) { p.y = maxDTunY; if (p.vy > 0) p.vy = 0; }
+          const maxDW = dTun.halfW - 1.3;
+          if (Math.abs(dTun.dz) > maxDW) {
+            p.z = dTun.zCenter + Math.sign(dTun.dz) * maxDW;
+            p.vz *= -0.25;
+          }
+          p.camMaxY = dTun.y + dTun.height - 0.65;
+        } else {
+          if (p.y > 290) { p.y = 290; if (p.vy > 0) p.vy = 0; }
+          p.camMaxY = 9999;
+        }
 
         const newVFwd = p.vx * dfx + p.vz * dfz;
         p.forwardSpeed = newVFwd;
@@ -211,7 +240,7 @@ export function createPhysicsSim() {
         p.rpmNorm = clamp(0.28 + (p.kmh / 400) * 0.72 + Math.abs(vClimbIn) * 0.14, 0.25, 1.0);
         p.gear = p.vy > 1.8 ? 'UP' : p.vy < -1.8 ? 'DN' : `A${Math.round(p.y - groundBelow)}`;
         p.surf = 0;
-        p.zoneCode = world.sampleSurface(p.x, p.z).zone;
+        p.zoneCode = insideDTun ? 11 : world.sampleSurface(p.x, p.z, p.y).zone;
         p.onRoad = false;
         p.airborne = true;
         p.drifting = false;
@@ -222,7 +251,7 @@ export function createPhysicsSim() {
         p.roll = damp(p.roll, clamp(-p.yawRate * 0.16, -0.32, 0.32), 8, dt);
         p.bodyPitch = 0; p.bodyRoll = 0; p.suspHeave = 0;
         p.wheelSpin += dt * (8 + p.rpmNorm * 16);
-        p.camMinY = groundBelow + 1.0;
+        p.camMinY = groundBelow + 0.95;
         p.braking = brake > 0;
         continue;
       }
@@ -341,8 +370,8 @@ export function createPhysicsSim() {
       const speed = Math.abs(vFwd);
       const totalSpeed = Math.hypot(p.vx, p.vz);
 
-      // Query current road / terrain surface right beneath the vehicle
-      const sInfo = world.sampleSurface(p.x, p.z);
+      // Query current road / terrain surface right beneath the vehicle (honors Grand Stone Tunnel floor!)
+      const sInfo = world.sampleSurface(p.x, p.z, p.y);
       p.surf = sInfo.surf;
       p.onRoad = sInfo.onRoad;
       p.zoneCode = sInfo.zone;
@@ -437,10 +466,10 @@ export function createPhysicsSim() {
       }
 
       // Slope gravity along forward direction (makes climbing mountains feel REAL!)
-      const slopeF = world.sampleSurfaceHeight(p.x + fx * 1.4, p.z + fz * 1.4);
-      const slopeB = world.sampleSurfaceHeight(p.x - fx * 1.4, p.z - fz * 1.4);
-      const slopeL = world.sampleSurfaceHeight(p.x + rx * 0.9, p.z + rz * 0.9);
-      const slopeR = world.sampleSurfaceHeight(p.x - rx * 0.9, p.z - rz * 0.9);
+      const slopeF = world.sampleSurfaceHeight(p.x + fx * 1.4, p.z + fz * 1.4, p.y);
+      const slopeB = world.sampleSurfaceHeight(p.x - fx * 1.4, p.z - fz * 1.4, p.y);
+      const slopeL = world.sampleSurfaceHeight(p.x + rx * 0.9, p.z + rz * 0.9, p.y);
+      const slopeR = world.sampleSurfaceHeight(p.x - rx * 0.9, p.z - rz * 0.9, p.y);
       const terrainPitch = -Math.atan2(slopeF - slopeB, 2.8);
       const terrainRoll = Math.atan2(slopeL - slopeR, 1.8);
       const slopeGravity = -Math.sin(terrainPitch) * spec.mass * 9.81 * (p.airborne ? 0 : 0.72);
@@ -499,10 +528,13 @@ export function createPhysicsSim() {
       p.x += p.vx * dt;
       p.z += p.vz * dt;
 
-      // Far soft outer mountain rim boundary (huge 2x open world freedom!)
-      if (Math.abs(p.x) > PLAYABLE_LIMIT_X) {
-        p.x = Math.sign(p.x) * PLAYABLE_LIMIT_X;
-        if (p.vx * Math.sign(p.x) > 0) p.vx *= -0.35;
+      // Far soft outer mountain rim boundary (Inner valley + Tunnel + Outer Alps!)
+      if (p.x < PLAYABLE_MIN_X) {
+        p.x = PLAYABLE_MIN_X;
+        if (p.vx < 0) p.vx *= -0.35;
+      } else if (p.x > PLAYABLE_MAX_X) {
+        p.x = PLAYABLE_MAX_X;
+        if (p.vx > 0) p.vx *= -0.35;
       }
       if (Math.abs(p.z) > PLAYABLE_LIMIT_Z) {
         p.z = Math.sign(p.z) * PLAYABLE_LIMIT_Z;
@@ -558,6 +590,23 @@ export function createPhysicsSim() {
         }
       }
 
+      // === GRAND STONE TUNNEL WALL SLIDING PUSH-OUT ===
+      const pTun = world.sampleTunnel(p.x, p.z);
+      const inRoadTunnel = pTun.inTunnel && p.y < pTun.y + pTun.height + 2.0;
+      if (inRoadTunnel) {
+        const wallHalf = pTun.halfW - carRadius - 0.35;
+        if (Math.abs(pTun.dz) > wallHalf) {
+          const side = Math.sign(pTun.dz) || 1;
+          p.z = pTun.zCenter + side * wallHalf;
+          const vn = p.vz * side;
+          if (vn > 0) {
+            recordCollision(p, clamp(vn / 16, 0.08, 0.85), 1 /* stone */, p.x, p.y + 0.7, p.z + side * carRadius);
+            p.vz = -vn * 0.28 * side;
+            p.vx *= 0.90;
+          }
+        }
+      }
+
       // === NPC VEHICLE SOLID COLLISION (with bounce + impulse!) ===
       for (let k = 0; k < npcs.length; k++) {
         const npc = npcs[k];
@@ -591,10 +640,10 @@ export function createPhysicsSim() {
       }
 
       // === VERTICAL SUSPENSION, GRAVITY, JUMPS & WATER CHECK ===
-      const nextSurf = world.sampleSurface(p.x, p.z);
+      const nextSurf = world.sampleSurface(p.x, p.z, p.y);
       const groundY = nextSurf.y;
-      const inDeepWater = groundY < -0.95 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z);
-      const inShallowWater = groundY >= -0.95 && groundY < -0.05 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z);
+      const inDeepWater = groundY < -0.95 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z) && !nextSurf.inTunnel;
+      const inShallowWater = groundY >= -0.95 && groundY < -0.05 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z) && !nextSurf.inTunnel;
 
       if (inDeepWater) {
         p.inWater = true;
@@ -610,7 +659,7 @@ export function createPhysicsSim() {
         if (p.waterTimer > 1.35) {
           p.x = p.lastSafeX;
           p.z = p.lastSafeZ;
-          p.y = world.sampleSurfaceHeight(p.x, p.z);
+          p.y = world.sampleSurfaceHeight(p.x, p.z, p.y);
           p.vx = 0;
           p.vz = 0;
           p.waterTimer = 0;
@@ -691,7 +740,13 @@ export function createPhysicsSim() {
       p.rpmNorm = damp(p.rpmNorm, targetRpm, 12, dt);
 
       const camDist = 6.6 + Math.min(1, totalSpeed / 58) * 1.4;
-      p.camMinY = world.sampleSurfaceHeight(p.x - nfx * camDist, p.z - nfz * camDist) + 1.05;
+      if (inRoadTunnel) {
+        p.camMinY = pTun.y + 0.95;
+        p.camMaxY = pTun.y + pTun.height - 0.85;
+      } else {
+        p.camMinY = world.sampleSurfaceHeight(p.x - nfx * camDist, p.z - nfz * camDist, p.y) + 1.05;
+        p.camMaxY = 9999;
+      }
     }
 
     // Player-to-player collisions
@@ -816,6 +871,7 @@ export function createPhysicsSim() {
         emitSkid: false,
         zoneCode: 0,
         camMinY: sy + 2.0,
+        camMaxY: 9999,
         lastSafeX: sx,
         lastSafeZ: sz,
         lastLandX: sx,
@@ -853,7 +909,7 @@ export function createPhysicsSim() {
           p.x = spec.spawnX ?? 82; p.z = spec.spawnZ ?? 34; p.y = 0.04;
           p.vx = 0; p.vz = 0; p.vy = 0; p.yaw = spec.spawnYaw ?? -Math.PI * 0.65;
         } else if (spec.model === 'drone') {
-          p.y = Math.max(0, world.sampleSurfaceHeight(p.x, p.z)) + 16; p.vx = 0; p.vz = 0; p.vy = 0;
+          p.y = Math.max(0, world.sampleSurfaceHeight(p.x, p.z, p.y)) + 16; p.vx = 0; p.vz = 0; p.vy = 0;
         } else {
           resetPlayer(p);
         }
@@ -861,16 +917,24 @@ export function createPhysicsSim() {
         p.speedLimitKmh = clamp(Math.round(act.kmh), 40, 400);
       } else if (act.a === 'teleport' && Number.isFinite(act.x) && Number.isFinite(act.z)) {
         const spec = VEHICLES[p.carIdx] || VEHICLES[0];
-        p.x = clamp(act.x, -PLAYABLE_LIMIT_X + 20, PLAYABLE_LIMIT_X - 20);
+        p.x = clamp(act.x, PLAYABLE_MIN_X + 20, PLAYABLE_MAX_X - 20);
         p.z = clamp(act.z, -PLAYABLE_LIMIT_Z + 20, PLAYABLE_LIMIT_Z - 20);
+        const hintY = Number.isFinite(act.y) ? act.y : null;
         if (spec.model === 'drone') {
-          p.y = Math.max(0, world.sampleSurfaceHeight(p.x, p.z)) + 18;
+          p.y = hintY !== null ? hintY : Math.max(0, world.sampleSurfaceHeight(p.x, p.z, hintY)) + 18;
         } else if (isWater(spec.model)) {
           p.y = 0.04;
         } else {
-          p.y = world.sampleSurfaceHeight(p.x, p.z) + 0.25;
+          p.y = hintY !== null ? hintY : world.sampleSurfaceHeight(p.x, p.z, 8.0) + 0.25;
         }
         p.vx = 0; p.vz = 0; p.vy = 0;
+        const tpTun = world.sampleTunnel(p.x, p.z);
+        if (tpTun.inTunnel && p.y < tpTun.y + tpTun.height + 2.0) {
+          p.camMinY = tpTun.y + 0.95;
+          p.camMaxY = tpTun.y + tpTun.height - 0.85;
+        } else {
+          p.camMaxY = 9999;
+        }
         if (Number.isFinite(act.yaw)) p.yaw = act.yaw;
       } else if (act.a === 'car') {
         const oldSpec = VEHICLES[p.carIdx] || VEHICLES[0];
@@ -884,22 +948,26 @@ export function createPhysicsSim() {
         p.carIdx = nextIdx;
         p.vx = 0; p.vz = 0; p.vy = 0; p.yawRate = 0; p.steerNorm = 0; p.steerAngle = 0;
         if (isWater(newSpec.model)) {
-          // Launch cleanly into deep open Emerald Alpine Lake tailored to each vessel's draft!
           p.x = newSpec.spawnX ?? 82;
           p.z = newSpec.spawnZ ?? 34;
           p.y = 0.05;
           p.yaw = newSpec.spawnYaw ?? -Math.PI * 0.65;
           p.pitch = 0; p.roll = 0; p.waterTimer = 0;
+          p.camMaxY = 9999;
         } else if (newSpec.model === 'drone' && oldSpec.model !== 'drone') {
-          // Lift off right above current position into smooth cinematic hover!
-          p.y = Math.max(2.0, world.sampleSurfaceHeight(p.x, p.z)) + 14;
+          const tun = world.sampleTunnel(p.x, p.z);
+          if (tun.inTunnel && p.y < tun.y + tun.height + 2.0) {
+            p.y = tun.y + 3.2;
+          } else {
+            p.y = Math.max(2.0, world.sampleSurfaceHeight(p.x, p.z, p.y)) + 14;
+          }
           p.pitch = 0; p.roll = 0;
         } else if (!isWater(newSpec.model) && newSpec.model !== 'drone' && (isWater(oldSpec.model) || oldSpec.model === 'drone')) {
-          const under = world.getTerrainHeight(p.x, p.z);
+          const under = world.sampleSurfaceHeight(p.x, p.z, p.y);
           if (isWater(oldSpec.model) || under < 0.2) {
             p.x = p.lastLandX; p.z = p.lastLandZ; p.yaw = p.lastLandYaw;
           }
-          p.y = world.sampleSurfaceHeight(p.x, p.z) + 0.15;
+          p.y = world.sampleSurfaceHeight(p.x, p.z, p.y) + 0.15;
           p.pitch = 0; p.roll = 0; p.inWater = false; p.waterTimer = 0;
         }
       }
@@ -940,6 +1008,7 @@ export function createPhysicsSim() {
           zc: p.zoneCode,
           sk: p.emitSkid ? 1 : 0,
           cy: p.camMinY,
+          cm: p.camMaxY ?? 9999,
           col: p.pendingCol,
         });
         p.emitSkid = false;

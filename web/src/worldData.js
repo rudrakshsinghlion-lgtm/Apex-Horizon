@@ -1,11 +1,33 @@
-// Pure math + spatial terrain, road network, lake/river, landmarks & solid collider registry.
+// Pure math + spatial terrain, road network, Grand Stone Tunnel, Outer Alps, Railway, Airport & solid collider registry.
 // Shared identically by the 120Hz Physics Web Worker and the 3D World Builder (zero drift!).
 
-export const WORLD_HALF_SIZE = 1520;       // 3040m x 3040m terrain (4x original area!)
-export const PLAYABLE_LIMIT_X = 1120;      // Open world freedom far past roads & peaks
+export const WORLD_HALF_SIZE = 1520;       // Inner Emerald Lake valley: [-1520, 1520]
+export const OUTER_MIN_X = 1520;           // Outer Alps valley seamlessly stitched at x=1520
+export const OUTER_MAX_X = 3760;           // 2240m x 3040m outer valley + Alps ring
+export const PLAYABLE_LIMIT_X = 1120;      // Legacy inner reference
+export const PLAYABLE_MIN_X = -1120;
+export const PLAYABLE_MAX_X = 3420;        // Full driveable freedom from West Summit to Far East Railway Cliff
 export const PLAYABLE_LIMIT_Z = 1080;
 export const ROAD_HALF_WIDTH = 7.8;
 export const TRAIL_HALF_WIDTH = 5.4;
+
+// Grand Stone Tunnel & Outer Alps transit landmarks
+export const TUNNEL_WEST_PORTAL = { x: 920, y: 7.6, z: -15 };
+export const TUNNEL_EAST_PORTAL = { x: 1595, y: 8.2, z: -15 };
+export const TUNNEL_HALF_W = 8.4;
+export const TUNNEL_HEIGHT = 8.4;
+
+export const RAIL_Z = -215;
+export const RAIL_START_X = 1660;
+export const RAIL_END_X = 3260;
+export const RAIL_TUNNEL_PORTAL_X = 3200;
+export const TRAIN_STATION_POS = { x: 2220, z: -215 };
+
+export const AIRPORT_POS = { x: 2440, z: 320 };
+export const RUNWAY_CENTER_X = 2440;
+export const RUNWAY_CENTER_Z = 380;
+export const RUNWAY_LEN = 820;
+export const RUNWAY_W = 42;
 
 // Zone names for HUD pill & world map
 export const ZONE_NAMES = [
@@ -20,6 +42,11 @@ export const ZONE_NAMES = [
   'PINE RIDGE CAMPGROUND',     // 8
   'SHALLOW RIVER FORD',        // 9
   'WINDMILL RIDGE OVERLOOK',   // 10
+  'GRAND STONE TUNNEL',        // 11
+  'OUTER ALPS VALLEY',         // 12
+  'ALPINE CENTRAL STATION',    // 13
+  'ALPINE INTL AIRPORT',       // 14
+  'RUNWAY 09 / 27',            // 15
 ];
 
 // Surface codes for physics friction, audio, and particles
@@ -88,7 +115,7 @@ export function riverHalfWidth(z) {
   return 44 + lakeFactor * 126; // ~44m river, ~170m wide Emerald Alpine Lake!
 }
 
-// Key landmark coordinates (2x expanded world!)
+// Key landmark coordinates (inner valley)
 export const NORTH_BRIDGE_Z = -360;
 export const NORTH_BRIDGE_CX = riverCenterX(NORTH_BRIDGE_Z);
 export const NORTH_BRIDGE_HALF = 84;
@@ -98,7 +125,7 @@ export const SOUTH_BRIDGE_CX = riverCenterX(SOUTH_BRIDGE_Z);
 export const SOUTH_BRIDGE_HALF = 84;
 
 export const HARBOR_Z = 15;
-export const HARBOR_CX = riverCenterX(HARBOR_Z) + riverHalfWidth(HARBOR_Z) + 26; // ~196
+export const HARBOR_CX = riverCenterX(HARBOR_Z) + riverHalfWidth(HARBOR_Z) + 26;
 export const HARBOR_PIER_START_X = riverCenterX(HARBOR_Z) + 150;
 export const HARBOR_PIER_END_X = riverCenterX(HARBOR_Z) + 74;
 export const HARBOR_PIER_Z = 15;
@@ -171,6 +198,55 @@ const HARBOR_SPUR_CTRL = [
   { x: 350, y: 4.2, z: 45 },
   { x: 278, y: 3.4, z: 24 },
   { x: HARBOR_CX + 12, y: 3.2, z: HARBOR_Z },
+];
+
+// Paved tunnel approach road branching East from highway at (560, -15) into the Grand Stone Tunnel mouth!
+const TUNNEL_APPROACH_CTRL = [
+  { x: 556, y: 6.5, z: -15 },
+  { x: 650, y: 6.75, z: -15 },
+  { x: 755, y: 7.1, z: -15 },
+  { x: 848, y: 7.42, z: -15 },
+  { x: 926, y: 7.62, z: -15 },
+];
+
+// Straight stone-vaulted highway tunnel piercing the East Granite Wall to the Outer Alps
+const GRAND_TUNNEL_CTRL = [
+  { x: TUNNEL_WEST_PORTAL.x, y: TUNNEL_WEST_PORTAL.y, z: TUNNEL_WEST_PORTAL.z },
+  { x: 1145, y: 7.8, z: -15 },
+  { x: 1370, y: 8.0, z: -15 },
+  { x: TUNNEL_EAST_PORTAL.x, y: TUNNEL_EAST_PORTAL.y, z: TUNNEL_EAST_PORTAL.z },
+];
+
+// Short paved link from East Portal mouth to the Outer Alps loop junction
+const OUTER_PORTAL_SPUR_CTRL = [
+  { x: TUNNEL_EAST_PORTAL.x - 4, y: TUNNEL_EAST_PORTAL.y, z: -15 },
+  { x: 1655, y: 8.22, z: -15 },
+  { x: 1732, y: 8.25, z: -15 },
+];
+
+// Outer Alps paved scenic road loop connecting East Portal -> Alpine Central Station -> Airport Terminal -> return!
+const OUTER_LOOP_CTRL = [
+  { x: 1726, y: 8.25, z: -15 },
+  { x: 1850, y: 8.3, z: -98 },
+  { x: 2015, y: 8.32, z: -146 },
+  { x: 2220, y: 8.32, z: -150 },
+  { x: 2470, y: 8.32, z: -146 },
+  { x: 2705, y: 8.3, z: -68 },
+  { x: 2770, y: 8.28, z: 72 },
+  { x: 2665, y: 8.26, z: 168 },
+  { x: 2440, y: 8.26, z: 178 },
+  { x: 2180, y: 8.26, z: 176 },
+  { x: 1945, y: 8.26, z: 148 },
+  { x: 1782, y: 8.26, z: 68 },
+];
+
+// Straight double-rail Alpine Express line running past Alpine Central Station into Far East mountain tunnel
+const RAIL_CTRL = [
+  { x: RAIL_START_X, y: 8.45, z: RAIL_Z },
+  { x: 2000, y: 8.45, z: RAIL_Z },
+  { x: TRAIN_STATION_POS.x, y: 8.45, z: RAIL_Z },
+  { x: 2680, y: 8.45, z: RAIL_Z },
+  { x: RAIL_END_X, y: 8.45, z: RAIL_Z },
 ];
 
 function hermite(p0, p1, m0, m1) {
@@ -291,11 +367,32 @@ export function createWorldData() {
   const summitTrail = buildArcSpline(SUMMIT_TRAIL_CTRL, 180, false);
   const offroadTrail = buildArcSpline(OFFROAD_TRAIL_CTRL, 140, true);
   const harborSpur = buildArcSpline(HARBOR_SPUR_CTRL, 40, false);
+  const tunnelApproach = buildArcSpline(TUNNEL_APPROACH_CTRL, 72, false);
+  const grandTunnel = buildArcSpline(GRAND_TUNNEL_CTRL, 110, false);
+  const outerPortalSpur = buildArcSpline(OUTER_PORTAL_SPUR_CTRL, 32, false);
+  const outerLoop = buildArcSpline(OUTER_LOOP_CTRL, 300, true);
+  const railSpline = buildArcSpline(RAIL_CTRL, 160, false);
 
   const bridgeColliders = [
     { xMin: NORTH_BRIDGE_CX - NORTH_BRIDGE_HALF - 3, xMax: NORTH_BRIDGE_CX + NORTH_BRIDGE_HALF + 3, zCenter: NORTH_BRIDGE_Z, halfSafeWidth: 7.2, isNorth: true },
     { xMin: SOUTH_BRIDGE_CX - SOUTH_BRIDGE_HALF - 3, xMax: SOUTH_BRIDGE_CX + SOUTH_BRIDGE_HALF + 3, zCenter: SOUTH_BRIDGE_Z, halfSafeWidth: 7.2, isNorth: false },
   ];
+
+  // Portal mouth registry shared by terrain shader cutouts & physics
+  const tunnels = [
+    { x: TUNNEL_WEST_PORTAL.x, z: TUNNEL_WEST_PORTAL.z, r: 10.6, yMax: 16.6 },
+    { x: TUNNEL_EAST_PORTAL.x, z: TUNNEL_EAST_PORTAL.z, r: 13.5, yMax: 17.2 },
+    { x: 3206, z: RAIL_Z, r: 12.2, yMax: 19.5 },
+    { x: RAIL_START_X - 4, z: RAIL_Z, r: 0.0, yMax: 0.0 },
+  ];
+
+  function isPortalCut(x, z, y) {
+    for (let i = 0; i < 3; i++) {
+      const p = tunnels[i];
+      if (y <= p.yMax && Math.hypot(x - p.x, z - p.z) < p.r) return true;
+    }
+    return false;
+  }
 
   function isOnBridgeSpan(x, z) {
     const onN = Math.abs(x - NORTH_BRIDGE_CX) <= NORTH_BRIDGE_HALF + 2 && Math.abs(z - NORTH_BRIDGE_Z) <= 18;
@@ -308,13 +405,11 @@ export function createWorldData() {
   }
 
   function baseMountainHeight(x, z) {
-    // Rolling valley meadow base
     const valley =
       Math.sin(x * 0.0046) * Math.cos(z * 0.0052) * 7.6 +
       Math.sin(x * 0.012 + 1.4) * Math.sin(z * 0.011 - 0.7) * 3.4 +
       (valueNoise(x * 0.022, z * 0.022) - 0.5) * 2.4;
 
-    // Dramatic jagged alpine mountain ring starting outside the expanded valley
     const rDist = Math.hypot(x * 0.88, z * 0.94);
     const ring = smoothstep(735, 1270, rDist);
     const ridge1 = ridgedFbm(x * 0.0024 + 4.1, z * 0.0024 - 1.9, 5);
@@ -323,25 +418,96 @@ export function createWorldData() {
     const crags = (valueNoise(x * 0.028, z * 0.028) - 0.35) * 8.5 + ridgedFbm(x * 0.015, z * 0.015, 3) * 14.0;
     const mountains = ring * (48 + ridgeSharp * 218 + ridge2 * 64 + crags);
 
-    // Hero Snow Peak in the North-West behind Summit Observatory (towering jagged Matterhorn silhouette!)
     const heroD = Math.hypot((x + 935) * 0.86, (z + 895) * 0.86);
     const heroPeak = (1 - smoothstep(85, 560, heroD)) * (135 + ridgeSharp * 82 + ridge2 * 24);
 
-    // Twin Eastern Alpine Peak behind Windmill Ridge
     const eastD = Math.hypot((x - 990) * 0.90, (z + 560) * 0.90);
     const eastPeak = (1 - smoothstep(80, 520, eastD)) * (112 + ridgeSharp * 68 + ridge2 * 22);
 
-    // Southern Glacier Range visible across Emerald Alpine Lake!
     const southD = Math.hypot((x - 160) * 0.72, (z - 1080) * 0.95);
     const southPeak = (1 - smoothstep(100, 500, southD)) * (92 + ridgeSharp * 54);
 
-    // Subtle rolling foothills on mid-outer rim
     const hills = smoothstep(480, 760, rDist) * (1 - ring) * (9 + ridge2 * 20);
 
     return 3.8 + valley + hills + mountains + heroPeak + eastPeak + southPeak;
   }
 
+  function outerTerrainHeight(x, z) {
+    // Seamlessly match inner valley height at x = 1520!
+    const seamH = baseMountainHeight(OUTER_MIN_X, z);
+    const tEast = smoothstep(OUTER_MIN_X, 1690, x);
+
+    // Scenic gently rolling Outer Alps basin floor (around y = 8.2m)
+    const gentle =
+      Math.sin(x * 0.0032) * Math.cos(z * 0.0035) * 2.2 +
+      (valueNoise(x * 0.015, z * 0.015) - 0.5) * 1.4;
+    let floorH = 8.2 + gentle;
+
+    // Towering Alps mountain ring enclosing North, South, and Far East horizons
+    const ridge1 = ridgedFbm(x * 0.0020 + 2.7, z * 0.0022 - 4.1, 5);
+    const ridge2 = ridgedFbm(x * 0.0052 + 8.3, z * 0.0052 + 1.2, 4);
+    const ridgeSharp = Math.pow(Math.max(0, ridge1), 1.28);
+    const crags = ridgedFbm(x * 0.014, z * 0.014, 3) * 16.0;
+
+    const northWall = smoothstep(-580, -1120, z);
+    const southWall = smoothstep(640, 1180, z);
+    const eastWall = smoothstep(3140, 3580, x);
+    const rim = clamp(Math.max(northWall, southWall, eastWall), 0, 1);
+    let h = lerp(seamH, floorH + rim * (65 + ridgeSharp * 245 + ridge2 * 78 + crags), tEast);
+
+    // Ensure bold granite cliff directly above Grand Stone Tunnel East Portal (x=1520..1582)
+    if (x < 1630 && Math.abs(z - TUNNEL_EAST_PORTAL.z) < 160) {
+      const cliffBias = (1 - smoothstep(1540, 1586, x)) * (1 - smoothstep(20, 150, Math.abs(z - TUNNEL_EAST_PORTAL.z)));
+      h = Math.max(h, lerp(8.2, 58.0, cliffBias));
+    }
+
+    // Ensure dramatic cliff wall cleanly behind Railway Tunnel East exit (vertex k=108 at x=3200 stays flush at 8.20!)
+    if (x > 3198 && Math.abs(z - RAIL_Z) < 180) {
+      const railCliff = smoothstep(3201, 3230, x) * (1 - smoothstep(25, 160, Math.abs(z - RAIL_Z)));
+      h = Math.max(h, lerp(8.25, 58.0, railCliff));
+    }
+
+    // Flat East Portal forecourt apron starting cleanly at x = 1585 (zero terrain bulging over pilasters!)
+    if (x >= 1585 && x <= 1765 && Math.abs(z - TUNNEL_EAST_PORTAL.z) < 42) {
+      const xf = 1 - smoothstep(1715, 1765, x);
+      const zf = 1 - smoothstep(16, 42, Math.abs(z - TUNNEL_EAST_PORTAL.z));
+      h = lerp(h, 8.06, xf * zf);
+    }
+
+    // Flat Train Station terrace & straight Railway corridor flush right up to portal mouth (x = 3201)!
+    if (x >= 1640 && x <= 3212 && Math.abs(z - RAIL_Z) < 88) {
+      const isStn = Math.abs(x - TRAIN_STATION_POS.x) < 120;
+      const halfSpan = isStn ? 86 : 38;
+      const zf = 1 - smoothstep(halfSpan * 0.55, halfSpan, Math.abs(z - RAIL_Z));
+      const xf = smoothstep(1640, 1675, x) * (1 - smoothstep(3201, 3212, x));
+      h = lerp(h, 8.20, xf * zf);
+    }
+
+    // Flat Airport plateau (terminal, tower, hangar, apron, taxiway & 820m runway 09/27!)
+    if (x >= 1880 && x <= 3000 && z >= 155 && z <= 485) {
+      const xFade = smoothstep(1880, 1965, x) * (1 - smoothstep(2915, 3000, x));
+      const zFade = smoothstep(155, 200, z) * (1 - smoothstep(435, 485, z));
+      h = lerp(h, 8.15, xFade * zFade);
+    }
+
+    // Carve road beds under Outer Portal spur & Outer Loop
+    {
+      const sp = outerPortalSpur.findClosest(x, z);
+      if (sp.dist < 22) h = lerp(h, sp.sample.pt.y - 0.14, 1 - smoothstep(8.2, 22, sp.dist));
+      const lp = outerLoop.findClosest(x, z);
+      if (lp.dist < 24) h = lerp(h, lp.sample.pt.y - 0.14, 1 - smoothstep(8.6, 24, lp.dist));
+    }
+
+    // Keep exact seam at x = 1520 untouched!
+    if (x < 1532) {
+      return lerp(seamH, h, smoothstep(OUTER_MIN_X, 1532, x));
+    }
+    return h;
+  }
+
   function getTerrainHeight(x, z) {
+    if (x > WORLD_HALF_SIZE) return outerTerrainHeight(x, z);
+
     let h = baseMountainHeight(x, z);
 
     // Carve winding river + widened Emerald Alpine Lake
@@ -353,112 +519,76 @@ export function createWorldData() {
       const t = smoothstep(rw * 0.52, bankOuter, rDist);
       const bedNoise = (valueNoise(x * 0.055, z * 0.055) - 0.5) * 0.9;
       let bedY = -7.2 + 0.55 * Math.sin(x * 0.08) * Math.cos(z * 0.07) + bedNoise;
-      // Shallow gravel ford crossing at z = FORD_Z!
       const fordBlend = Math.exp(-((z - FORD_Z) * (z - FORD_Z)) / (26 * 26));
-      if (fordBlend > 0.01) {
-        bedY = lerp(bedY, -0.22 + bedNoise * 0.14, fordBlend);
-      }
+      if (fordBlend > 0.01) bedY = lerp(bedY, -0.22 + bedNoise * 0.14, fordBlend);
       h = lerp(bedY, h, Math.pow(t, 0.92));
     }
 
-    // Flatten Harbor Village plaza cleanly above lake edge
+    // Flatten Harbor Village plaza
     const hDist = Math.hypot((x - (HARBOR_CX + 18)) * 0.72, (z - HARBOR_Z) * 0.95);
-    if (hDist < 68) {
-      const blend = 1 - smoothstep(32, 68, hDist);
-      h = lerp(h, 3.15, blend);
-    }
+    if (hDist < 68) h = lerp(h, 3.15, 1 - smoothstep(32, 68, hDist));
 
-    // Carve clean water/shoreline slip strictly beneath the Harbor Pier deck & ramp so zero grass pokes through planks!
+    // Carve slip under Harbor Pier
     if (x >= HARBOR_PIER_END_X - 8 && x <= HARBOR_PIER_START_X + 18 && Math.abs(z - HARBOR_PIER_Z) < 16) {
       const zFade = 1 - smoothstep(5.5, 16, Math.abs(z - HARBOR_PIER_Z));
       let underY;
       if (x <= HARBOR_PIER_START_X - 2) underY = -1.6;
-      else if (x <= HARBOR_PIER_START_X + 16) {
-        const rt = (x - (HARBOR_PIER_START_X - 2)) / 18;
-        underY = lerp(-1.6, 2.75, smoothstep(0, 1, rt));
-      } else {
-        underY = 2.95;
-      }
+      else if (x <= HARBOR_PIER_START_X + 16) underY = lerp(-1.6, 2.75, smoothstep(0, 1, (x - (HARBOR_PIER_START_X - 2)) / 18));
+      else underY = 2.95;
       if (h > underY) h = lerp(h, underY, zFade);
     }
 
-    // Flatten Lighthouse rocky headland
+    // Flatten Lighthouse headland, Lodge apron, Campground, Summit ridge, Windmill ridge
     const lhDist = Math.hypot(x - LIGHTHOUSE_POS.x, z - LIGHTHOUSE_POS.z);
-    if (lhDist < 34) {
-      const blend = 1 - smoothstep(14, 34, lhDist);
-      h = lerp(h, 6.2, blend);
-    }
-
-    // Flatten Alpine Lodge & Fuel Station apron
+    if (lhDist < 34) h = lerp(h, 6.2, 1 - smoothstep(14, 34, lhDist));
     const lDist = Math.hypot((x - LODGE_POS.x) * 0.85, (z - LODGE_POS.z) * 1.05);
-    if (lDist < 48) {
-      const blend = 1 - smoothstep(26, 48, lDist);
-      h = lerp(h, 4.1, blend);
-    }
-
-    // Flatten Pine Ridge Campground meadow
+    if (lDist < 48) h = lerp(h, 4.1, 1 - smoothstep(26, 48, lDist));
     const cDist = Math.hypot((x - CAMP_POS.x) * 0.9, (z - CAMP_POS.z) * 0.9);
-    if (cDist < 42) {
-      const blend = 1 - smoothstep(20, 42, cDist);
-      h = lerp(h, 3.8, blend);
-    }
-
-    // Broad Snowy Summit Observatory alpine overlook ridge (open panorama toward the valley +Z/+X!)
+    if (cDist < 42) h = lerp(h, 3.8, 1 - smoothstep(20, 42, cDist));
     const sDist = Math.hypot((x - SUMMIT_POS.x) * 0.92, (z - (SUMMIT_POS.z + 10)) * 0.86);
-    if (sDist < 120) {
-      const blend = 1 - smoothstep(42, 120, sDist);
-      h = lerp(h, 54.4, blend);
-    }
-
-    // Flatten Windmill Ridge overlook
+    if (sDist < 120) h = lerp(h, 54.4, 1 - smoothstep(42, 120, sDist));
     const wDist = Math.hypot(x - WINDMILL_POS.x, z - WINDMILL_POS.z);
-    if (wDist < 54) {
-      const blend = 1 - smoothstep(22, 54, wDist);
-      h = lerp(h, 28.5, blend);
-    }
+    if (wDist < 54) h = lerp(h, 28.5, 1 - smoothstep(22, 54, wDist));
 
-    // Carve smooth bed under Highway loop (skip bridge spans)
+    // Carve highway bed
     if (!isOnBridgeSpan(x, z)) {
       const { sample, dist } = highway.findClosest(x, z);
       if (dist < 28) {
         const blend = 1 - smoothstep(9.0, 28, dist);
-        const target = sample.pt.y - (dist > 8.6 ? 0.14 : 0.22);
-        h = lerp(h, target, blend);
+        h = lerp(h, sample.pt.y - (dist > 8.6 ? 0.14 : 0.22), blend);
       }
     }
 
-    // Carve driveable Summit gravel switchback trail
-    {
-      const { sample, dist } = summitTrail.findClosest(x, z);
-      if (dist < 20) {
-        const blend = 1 - smoothstep(6.2, 20, dist);
-        h = lerp(h, sample.pt.y - 0.12, blend);
-      }
+    // Summit trail, Off-road loop, Harbor spur
+    const st = summitTrail.findClosest(x, z);
+    if (st.dist < 20) h = lerp(h, st.sample.pt.y - 0.12, 1 - smoothstep(6.2, 20, st.dist));
+    const ot = offroadTrail.findClosest(x, z);
+    if (ot.dist < 16) h = lerp(h, ot.sample.pt.y - 0.08, 1 - smoothstep(5.6, 16, ot.dist));
+    const hs = harborSpur.findClosest(x, z);
+    if (hs.dist < 18) h = lerp(h, hs.sample.pt.y - 0.10, 1 - smoothstep(6.5, 18, hs.dist));
+
+    // Carve Grand Stone Tunnel approach road bed cleanly through x=556..928 with zero hillside bulging!
+    const ta = tunnelApproach.findClosest(x, z);
+    if (ta.dist < 30 && x <= 934) {
+      const flatEnd = 1 - smoothstep(928, 938, x);
+      const blend = (1 - smoothstep(10.5, 30, ta.dist)) * flatEnd;
+      h = lerp(h, ta.sample.pt.y - 0.16, blend);
+    }
+    // Keep solid towering granite rock face directly behind West Portal (x = 936..1520)
+    if (x >= 936 && x <= 1520 && Math.abs(z - TUNNEL_WEST_PORTAL.z) < 95) {
+      const pushUp = smoothstep(936, 972, x) * (1 - smoothstep(18, 92, Math.abs(z - TUNNEL_WEST_PORTAL.z)));
+      h = Math.max(h, lerp(8.0, 44.0, pushUp));
     }
 
-    // Carve Off-Road Rally Park dirt loop
-    {
-      const { sample, dist } = offroadTrail.findClosest(x, z);
-      if (dist < 16) {
-        const blend = 1 - smoothstep(5.6, 16, dist);
-        h = lerp(h, sample.pt.y - 0.08, blend);
-      }
+    // Preserve exact seam along x = 1520!
+    if (x > WORLD_HALF_SIZE - 16) {
+      return lerp(h, baseMountainHeight(x, z), smoothstep(WORLD_HALF_SIZE - 16, WORLD_HALF_SIZE, x));
     }
-
-    // Carve Harbor spur road
-    {
-      const { sample, dist } = harborSpur.findClosest(x, z);
-      if (dist < 18) {
-        const blend = 1 - smoothstep(6.5, 18, dist);
-        h = lerp(h, sample.pt.y - 0.10, blend);
-      }
-    }
-
     return h;
   }
 
   const lodgeApronTop = getTerrainHeight(LODGE_POS.x, LODGE_POS.z) + 0.24;
-  const harborPierTop = 2.05; // Wooden harbor pier sits crisply above lake water (y=0) and meets 3.15m plaza gently
+  const harborPierTop = 2.05;
 
   function sampleSplineY(spl, x, z) {
     const { sample, index } = spl.findClosest(x, z);
@@ -474,65 +604,119 @@ export function createWorldData() {
     return lerp(sample.pt.y, nextPt.y, t);
   }
 
-  // Returns { y, surf, zone }
-  function sampleSurface(x, z) {
-    // North Grand Timber Bridge deck
+  function sampleTunnel(x, z) {
+    if (x >= TUNNEL_WEST_PORTAL.x - 2 && x <= TUNNEL_EAST_PORTAL.x + 2) {
+      const dz = z - TUNNEL_WEST_PORTAL.z;
+      if (Math.abs(dz) <= TUNNEL_HALF_W + 6.5) {
+        const t = clamp((x - TUNNEL_WEST_PORTAL.x) / (TUNNEL_EAST_PORTAL.x - TUNNEL_WEST_PORTAL.x), 0, 1);
+        const y = lerp(TUNNEL_WEST_PORTAL.y, TUNNEL_EAST_PORTAL.y, t);
+        return { inTunnel: true, zCenter: TUNNEL_WEST_PORTAL.z, dz, y, halfW: TUNNEL_HALF_W, height: TUNNEL_HEIGHT };
+      }
+    }
+    return { inTunnel: false };
+  }
+
+  // Returns { y, surf, zone, onRoad, inTunnel? }
+  function sampleSurface(x, z, curY = null) {
+    // 1. Grand Stone Tunnel interior (when below mountain roof!)
+    const tun = sampleTunnel(x, z);
+    if (tun.inTunnel && Math.abs(tun.dz) <= tun.halfW + 1.4 && (curY === null || curY < tun.y + tun.height + 2.5)) {
+      return { y: tun.y + 0.08, surf: SURF_ASPHALT, zone: 11, onRoad: true, inTunnel: true };
+    }
+
+    // 2. Outer Alps paved roads, Railway Station terrace, Airport apron & Runway 09/27
+    if (x >= TUNNEL_EAST_PORTAL.x - 4) {
+      // Runway 09/27 tarmac
+      if (Math.abs(x - RUNWAY_CENTER_X) <= RUNWAY_LEN * 0.5 && Math.abs(z - RUNWAY_CENTER_Z) <= RUNWAY_W * 0.5) {
+        return { y: 8.32, surf: SURF_ASPHALT, zone: 15, onRoad: true };
+      }
+      // Airport taxiway / apron / terminal drop-off
+      if (x >= 1985 && x <= 2895 && z >= 186 && z <= 359) {
+        return { y: 8.28, surf: SURF_ASPHALT, zone: 14, onRoad: true };
+      }
+      // Alpine Central Station forecourt plaza (South of tracks)
+      if (Math.abs(x - TRAIN_STATION_POS.x) <= 78 && z >= -196 && z <= -140) {
+        return { y: 8.32, surf: SURF_ASPHALT, zone: 13, onRoad: true };
+      }
+      // Outer portal spur & loop road
+      const op = outerPortalSpur.findClosest(x, z);
+      if (op.dist < ROAD_HALF_WIDTH + 0.3) {
+        return { y: sampleSplineY(outerPortalSpur, x, z) + 0.08, surf: SURF_ASPHALT, zone: 11, onRoad: true };
+      }
+      const ol = outerLoop.findClosest(x, z);
+      if (ol.dist < ROAD_HALF_WIDTH + 0.2) {
+        let zc = 12;
+        if (Math.hypot(x - TRAIN_STATION_POS.x, z - TRAIN_STATION_POS.z) < 120) zc = 13;
+        else if (Math.hypot(x - AIRPORT_POS.x, z - AIRPORT_POS.z) < 220) zc = 14;
+        return { y: sampleSplineY(outerLoop, x, z) + 0.08, surf: SURF_ASPHALT, zone: zc, onRoad: true };
+      }
+      // Railway gravel ballast strip (driveable crossing)
+      if (x >= RAIL_START_X && x <= RAIL_END_X && Math.abs(z - RAIL_Z) <= 5.8) {
+        return { y: 8.42, surf: SURF_GRAVEL, zone: Math.abs(x - TRAIN_STATION_POS.x) < 95 ? 13 : 12, onRoad: false };
+      }
+      // Free-roam Outer Alps terrain
+      const y = outerTerrainHeight(x, z);
+      let surf = SURF_GRASS;
+      if (y > 42) surf = SURF_SNOW;
+      else {
+        const gx = outerTerrainHeight(x + 2, z) - y;
+        const gz = outerTerrainHeight(x, z + 2) - y;
+        if (Math.hypot(gx, gz) > 1.15 || y > 30) surf = SURF_ROCK;
+      }
+      let zc = 12;
+      if (Math.hypot(x - TRAIN_STATION_POS.x, z - TRAIN_STATION_POS.z) < 110) zc = 13;
+      else if (x >= 1920 && x <= 2960 && z >= 180 && z <= 450) zc = 14;
+      return { y, surf, zone: zc, onRoad: false };
+    }
+
+    // 3. Tunnel Approach road (inner valley East side)
+    const ta = tunnelApproach.findClosest(x, z);
+    if (ta.dist < ROAD_HALF_WIDTH + 0.4) {
+      return { y: sampleSplineY(tunnelApproach, x, z) + 0.08, surf: SURF_ASPHALT, zone: x > 820 ? 11 : 0, onRoad: true };
+    }
+
+    // 4. Inner valley bridges, pier, lodge apron, highway, harbor spur, summit & off-road trails
     if (Math.abs(z - NORTH_BRIDGE_Z) < 8.6 && Math.abs(x - NORTH_BRIDGE_CX) <= NORTH_BRIDGE_HALF + 2) {
       return { y: northBridgeDeckY(x) + 0.08, surf: SURF_WOOD, zone: 2, onRoad: true };
     }
-    // South River Arch Bridge deck
     if (Math.abs(z - SOUTH_BRIDGE_Z) < 8.6 && Math.abs(x - SOUTH_BRIDGE_CX) <= SOUTH_BRIDGE_HALF + 2) {
       return { y: southBridgeDeckY(x) + 0.08, surf: SURF_WOOD, zone: 3, onRoad: true };
     }
-    // Driveable Wooden Harbor Pier deck
     if (x >= HARBOR_PIER_END_X && x <= HARBOR_PIER_START_X + 16 && Math.abs(z - HARBOR_PIER_Z) <= 5.0) {
       const rampT = x > HARBOR_PIER_START_X ? (x - HARBOR_PIER_START_X) / 16 : 0;
       const shoreY = getTerrainHeight(HARBOR_PIER_START_X + 16, HARBOR_PIER_Z);
       return { y: lerp(harborPierTop, shoreY, rampT), surf: SURF_WOOD, zone: 5, onRoad: true };
     }
-    // Alpine Lodge & Fuel Station asphalt apron
-    if (
-      Math.abs(x - LODGE_POS.x) <= 24 &&
-      Math.abs(z - LODGE_POS.z) <= 18
-    ) {
+    if (Math.abs(x - LODGE_POS.x) <= 24 && Math.abs(z - LODGE_POS.z) <= 18) {
       return { y: lodgeApronTop, surf: SURF_ASPHALT, zone: 4, onRoad: true };
     }
 
-    // Highway loop
     const hw = highway.findClosest(x, z);
     if (hw.dist < ROAD_HALF_WIDTH) {
       const zone = Math.hypot(x - (HARBOR_CX + 18), z - HARBOR_Z) < 95 ? 5 : 0;
       return { y: sampleSplineY(highway, x, z) + 0.08, surf: SURF_ASPHALT, zone, onRoad: true };
     }
-
-    // Harbor spur road
     const hs = harborSpur.findClosest(x, z);
     if (hs.dist < ROAD_HALF_WIDTH * 0.85) {
       return { y: sampleSplineY(harborSpur, x, z) + 0.07, surf: SURF_ASPHALT, zone: 5, onRoad: true };
     }
-
-    // Summit gravel switchback trail
     const st = summitTrail.findClosest(x, z);
     if (st.dist < TRAIL_HALF_WIDTH) {
       const y = sampleSplineY(summitTrail, x, z) + 0.06;
       const surf = y > 36 ? SURF_SNOW : SURF_GRAVEL;
       return { y, surf, zone: Math.hypot(x - SUMMIT_POS.x, z - SUMMIT_POS.z) < 60 ? 6 : 1, onRoad: true };
     }
-
-    // Off-road rally park loop
     const ot = offroadTrail.findClosest(x, z);
     if (ot.dist < TRAIL_HALF_WIDTH) {
       return { y: sampleSplineY(offroadTrail, x, z) + 0.06, surf: SURF_GRAVEL, zone: 7, onRoad: true };
     }
 
-    // Free-roam terrain surface!
     const y = getTerrainHeight(x, z);
     let surf = SURF_GRASS;
     if (y < -0.05) surf = SURF_WATER_SHALLOW;
     else if (y < 1.8) surf = SURF_SAND;
     else if (y > 38) surf = SURF_SNOW;
     else {
-      // Check slope for rocky faces
       const gx = getTerrainHeight(x + 2, z) - y;
       const gz = getTerrainHeight(x, z + 2) - y;
       if (Math.hypot(gx, gz) > 1.15 || y > 28) surf = SURF_ROCK;
@@ -550,8 +734,8 @@ export function createWorldData() {
     return { y, surf, zone, onRoad: false };
   }
 
-  function sampleSurfaceHeight(x, z) {
-    return sampleSurface(x, z).y;
+  function sampleSurfaceHeight(x, z, curY = null) {
+    return sampleSurface(x, z, curY).y;
   }
 
   return {
@@ -559,14 +743,23 @@ export function createWorldData() {
     summitTrail,
     offroadTrail,
     harborSpur,
+    tunnelApproach,
+    grandTunnel,
+    outerPortalSpur,
+    outerLoop,
+    railSpline,
+    tunnels,
     roadSamples: highway.samples,
     roadLength: highway.length,
     sampleCount: highway.sampleCount,
     bridgeColliders,
     riverCenterX,
     riverHalfWidth,
+    isPortalCut,
+    sampleTunnel,
     isOnBridgeSpan,
     isOnPierDeck,
+    outerTerrainHeight,
     getTerrainHeight,
     sampleSurface,
     sampleSurfaceHeight,
@@ -600,14 +793,12 @@ export function createColliderGrid(cellSize = 48) {
     }
   }
 
-  // Circle collider: matId 0=wood/tree, 1=rock/stone, 2=metal
   function addCircle(x, z, r, matId = 0, yMin = -20, yMax = 120) {
     const c = { t: 0, x, z, r, m: matId, y0: yMin, y1: yMax };
     list.push(c);
     insertIntoGrid(c);
   }
 
-  // Oriented box collider (rotY radians): matId 0=wood, 1=stone/rock, 2=metal
   function addBox(x, z, hx, hz, rotY = 0, matId = 0, yMin = -20, yMax = 120) {
     const c = {
       t: 1,
@@ -631,7 +822,6 @@ export function createColliderGrid(cellSize = 48) {
     }
   }
 
-  // Returns nearest/deepest push-out info for a vehicle circle (x, y, z, radius)
   function query(x, y, z, radius, out) {
     out.hit = false;
     const x0 = Math.floor((x - radius - 4) / cellSize);
@@ -666,7 +856,6 @@ export function createColliderGrid(cellSize = 48) {
               }
             }
           } else {
-            // Transform vehicle center into box local space
             const dx = x - c.x;
             const dz = z - c.z;
             const lx = dx * c.cos - dz * c.sin;
@@ -686,7 +875,6 @@ export function createColliderGrid(cellSize = 48) {
                 lnz = ez / d;
                 pen = radius - d;
               } else {
-                // Inside box — push out nearest face
                 const px = c.hx - Math.abs(lx);
                 const pz = c.hz - Math.abs(lz);
                 if (px < pz) { lnx = lx >= 0 ? 1 : -1; pen = px + radius; }

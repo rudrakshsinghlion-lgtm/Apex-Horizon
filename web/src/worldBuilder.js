@@ -22,6 +22,12 @@ import {
   LIGHTHOUSE_POS,
   FORD_Z,
   FORD_CX,
+  TUNNEL_WEST_PORTAL,
+  TUNNEL_EAST_PORTAL,
+  RAIL_TUNNEL_PORTAL_X,
+  RAIL_Z,
+  TRAIN_STATION_POS,
+  AIRPORT_POS,
   northBridgeDeckY,
   southBridgeDeckY,
   riverCenterX,
@@ -29,6 +35,8 @@ import {
   smoothstep,
   valueNoise,
 } from './worldData.js';
+import { buildTunnelsAndOuterWorld } from './tunnelsAndOuterWorld.js';
+import { buildOuterTransitWorld } from './outerTransitWorld.js';
 
 export function buildWorld(scene, tex, sky, world, colliders) {
   const root = new THREE.Group();
@@ -79,6 +87,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
     uGrassMap: { value: tex.grassDiff },
     uGrassNor: { value: tex.grassNor },
     uGrassGroundMap: { value: tex.grassGroundDiff },
+    uGrassGroundNor: { value: tex.grassGroundNor },
     uForestMap: { value: tex.forestDiff },
     uRockMap: { value: tex.rockDiff },
     uCliffMap: { value: tex.cliffDiff },
@@ -88,6 +97,11 @@ export function buildWorld(scene, tex, sky, world, colliders) {
     uSnow2Nor: { value: tex.snow2Nor },
     uSnow3Map: { value: tex.snow3Diff },
     uSnow3Nor: { value: tex.snow3Nor },
+    uPortalCenters: {
+      value: world.tunnels.map((t) => new THREE.Vector2(t.x, t.z)),
+    },
+    uPortalRadii: { value: world.tunnels.map((t) => t.r) },
+    uPortalYMax: { value: world.tunnels.map((t) => t.yMax) },
     uSunDir: { value: sky.getSunDirection().clone() },
     uSunColor: { value: new THREE.Color(0xffd296) },
     uIsNight: { value: 0 },
@@ -117,6 +131,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         uniform sampler2D uGrassMap;
         uniform sampler2D uGrassNor;
         uniform sampler2D uGrassGroundMap;
+        uniform sampler2D uGrassGroundNor;
         uniform sampler2D uForestMap;
         uniform sampler2D uRockMap;
         uniform sampler2D uCliffMap;
@@ -126,6 +141,9 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         uniform sampler2D uSnow2Nor;
         uniform sampler2D uSnow3Map;
         uniform sampler2D uSnow3Nor;
+        uniform vec2 uPortalCenters[4];
+        uniform float uPortalRadii[4];
+        uniform float uPortalYMax[4];
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform float uIsNight;
@@ -157,28 +175,38 @@ export function buildWorld(scene, tex, sky, world, colliders) {
           return c;
         }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+        // Exact arch-only tunnel & railway portal openings (yMax guard prevents sky holes above portal roofs!)
+        for (int pi = 0; pi < 4; pi++) {
+          if (uPortalRadii[pi] > 0.1 && vTerrainWP.y <= uPortalYMax[pi]) {
+            if (length(vTerrainWP.xz - uPortalCenters[pi]) < uPortalRadii[pi]) discard;
+          }
+        }
+
         vec2 wp = vTerrainWP.xz;
         float h = vTerrainWP.y;
         float slope = 1.0 - clamp(vTerrainWN.y, 0.0, 1.0);
         vec2 dCam = wp - cameraPosition.xz;
         float dist2 = dot(dCam, dCam);
 
-        // Multi-scale Poly Haven photographic turf (grass_ground + leafy_grass blend) with anti-tiling macro!
-        vec3 grassBaseA = texture2D(uGrassGroundMap, wp * 0.24).rgb;
-        vec3 grassBaseB = texture2D(uGrassMap, wp * 0.16 + vec2(2.1, 5.4)).rgb;
-        vec3 grassMid = texture2D(uGrassGroundMap, wp * 0.055 + vec2(3.7, 1.9)).rgb;
+        // Multi-scale Poly Haven photographic turf with carved tussock micro-depth (zero flat ground!)
+        vec3 grassBaseA = texture2D(uGrassGroundMap, wp * 0.28).rgb;
+        vec3 grassBaseB = texture2D(uGrassMap, wp * 0.18 + vec2(2.1, 5.4)).rgb;
+        vec3 grassMid = texture2D(uGrassGroundMap, wp * 0.06 + vec2(3.7, 1.9)).rgb;
         float macro = tNoise(wp * 0.012) * 0.55 + tNoise(wp * 0.036) * 0.45;
-        float micro = dist2 < 14000.0 ? (tNoise(wp * 0.92) * 0.6 + tNoise(wp * 2.6) * 0.4) : 0.5;
-        vec3 gNormSample = dist2 < 10000.0 ? texture2D(uGrassNor, wp * 0.22).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
-        float turfRelief = 0.86 + clamp(dot(gNormSample, normalize(vec3(uSunDir.x, uSunDir.z, 0.62))), -0.5, 0.5) * 0.40;
+        float micro = dist2 < 24000.0 ? (tNoise(wp * 1.15) * 0.55 + tNoise(wp * 3.1) * 0.45) : 0.5;
+        vec3 gNormSample = dist2 < 16000.0 ? texture2D(uGrassGroundNor, wp * 0.26).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
+        float turfRelief = 0.80 + clamp(dot(gNormSample, normalize(vec3(uSunDir.x, uSunDir.z, 0.58))), -0.5, 0.5) * 0.52;
 
-        vec3 meadow = mix(grassBaseA, grassBaseB, smoothstep(0.26, 0.74, macro) * 0.62);
-        meadow = mix(meadow, grassMid, 0.26);
-        meadow *= mix(vec3(0.32, 0.66, 0.20), vec3(0.62, 0.80, 0.28), macro);
-        meadow *= (0.78 + 0.46 * micro) * turfRelief;
-        // Subtle sunlit wildflower meadow tint pockets
+        vec3 meadow = mix(grassBaseA, grassBaseB, smoothstep(0.24, 0.76, macro) * 0.60);
+        meadow = mix(meadow, grassMid, 0.28);
+        // Deep realistic alpine olive-emerald turf palette (no neon green!)
+        meadow *= mix(vec3(0.20, 0.36, 0.11), vec3(0.38, 0.48, 0.18), macro);
+        meadow *= (0.64 + 0.60 * micro) * turfRelief;
+        // Subtle soil/thatch crevice AO in carved turf pockets
+        float thatch = smoothstep(0.22, 0.04, micro);
+        meadow = mix(meadow, meadow * vec3(0.58, 0.48, 0.32), thatch * 0.38);
         float flowerPatch = smoothstep(0.76, 0.92, tNoise(wp * 0.08 + vec2(11.3, 4.1)));
-        meadow = mix(meadow, meadow * vec3(1.18, 1.06, 0.76), flowerPatch * 0.24 * (1.0 - smoothstep(14.0, 26.0, h)));
+        meadow = mix(meadow, meadow * vec3(1.14, 1.02, 0.70), flowerPatch * 0.20 * (1.0 - smoothstep(14.0, 26.0, h)));
 
         vec3 col = meadow;
 
@@ -204,10 +232,8 @@ export function buildWorld(scene, tex, sky, world, colliders) {
           vec3 rFace = sampleTriplanar(uRockMap, vTerrainWP, vTerrainWN, 0.042);
           vec3 rCliff = sampleTriplanar(uCliffMap, vTerrainWP, vTerrainWN, 0.016);
           vec3 rock = mix(rFace, rCliff, smoothstep(0.18, 0.50, slope));
-          // Organic multi-scale granite mottling & fractured crevices
           float rockVar = 0.78 + 0.28 * tNoise(wp * 0.022 + vec2(3.1, 7.4)) + 0.14 * tNoise(vec2(h * 0.06, wp.x * 0.012 + wp.y * 0.012));
           float creviceAO = 0.58 + 0.42 * smoothstep(0.12, 0.78, rCliff.r * 1.45);
-          // Shift warm tan cliff albedo slightly toward crisp cool alpine granite slate
           float rLum = dot(rock, vec3(0.299, 0.587, 0.114));
           rock = mix(vec3(rLum * 0.98, rLum * 1.0, rLum * 1.06), rock, 0.42);
           vec3 rockTint = mix(vec3(0.68, 0.70, 0.74), vec3(0.42, 0.45, 0.50), smoothstep(0.20, 0.62, slope));
@@ -215,9 +241,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
           col = mix(col, rock, rockMask);
         }
 
-        // Two-stage ultra-realistic alpine snow:
-        //  1) Patchy snow-over-granite (snow_03) across snowline transition (h ~ 32..56m)
-        //  2) Deep sculpted wind-swept glacier snow (snow_02) on ledges, gullies & high summits!
+        // Two-stage ultra-realistic alpine snow
         float driftNoise = tNoise(wp * 0.032) * 0.65 + tNoise(wp * 0.09) * 0.35;
         float snowSlopeHold = 1.0 - smoothstep(0.18, 0.46, slope + (driftNoise - 0.5) * 0.18);
         float snowMask = clamp(vBiome.w, 0.0, 1.0) * snowSlopeHold;
@@ -232,22 +256,42 @@ export function buildWorld(scene, tex, sky, world, colliders) {
           vec3 sWorldN = normalize(vTerrainWN + vec3(sNor.x * 0.68, 0.0, sNor.y * 0.68));
           vec3 L = normalize(uSunDir);
           float sNdotL = clamp(dot(sWorldN, L), 0.0, 1.0);
-          // Cool glacier-blue subsurface scattering in shadowed snow drifts vs crisp warm-white crests
           vec3 snowLit = mix(vec3(0.46, 0.64, 0.90), vec3(0.98, 0.99, 1.0), sNdotL * 0.82 + 0.18);
           vec3 snowCol = sDiff * snowLit;
           if (uIsNight > 0.5) snowCol *= vec3(0.48, 0.64, 0.92);
           vec3 V = normalize(cameraPosition - vTerrainWP);
           vec3 H = normalize(L + V);
-          // Subtle frost micro-glint sparkle close to sun angle
           float sparkleHash = tHash(floor(wp * 11.5));
-          float sparkle = step(0.984, sparkleHash) * pow(max(0.0, dot(sWorldN, H)), 22.0) * (1.0 - uIsNight) * 0.95;
-          snowCol += uSunColor * sparkle * smoothstep(32000.0, 120.0, dist2);
+          float sparkle = step(0.994, sparkleHash) * pow(max(0.0, dot(sWorldN, H)), 24.0) * (1.0 - uIsNight) * 0.75;
+          snowCol += uSunColor * sparkle * smoothstep(14000.0, 100.0, dist2);
           col = mix(col, snowCol, smoothstep(0.06, 0.64, snowMask));
         }
 
-        // Subtle valley depth AO
         col *= 0.84 + 0.16 * smoothstep(-4.0, 22.0, h);
         diffuseColor.rgb = col;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // True PBR normal perturbation for engraved, sculpted turf & rock relief!
+        {
+          vec2 gwp = vTerrainWP.xz;
+          float gd2 = dot(gwp - cameraPosition.xz, gwp - cameraPosition.xz);
+          float gSlope = 1.0 - clamp(vTerrainWN.y, 0.0, 1.0);
+          float gMask = (1.0 - clamp(vBiome.y, 0.0, 1.0)) * (1.0 - smoothstep(0.16, 0.38, gSlope)) * (1.0 - clamp(vBiome.w, 0.0, 1.0));
+          if (gMask > 0.04 && gd2 < 18000.0) {
+            float fadeN = smoothstep(18000.0, 500.0, gd2) * gMask;
+            vec3 gn1 = texture2D(uGrassGroundNor, gwp * 0.32).xyz * 2.0 - 1.0;
+            vec3 gn2 = texture2D(uGrassNor, gwp * 0.18 + vec2(1.7, 4.3)).xyz * 2.0 - 1.0;
+            float fC = tNoise(gwp * 1.45);
+            float fX = tNoise(gwp * 1.45 + vec2(0.08, 0.0)) - fC;
+            float fZ = tNoise(gwp * 1.45 + vec2(0.0, 0.08)) - fC;
+            vec3 worldPerturb = vec3(
+              (gn1.x * 0.58 + gn2.x * 0.42) * 1.45 + fX * 4.2,
+              0.0,
+              (gn1.y * 0.58 + gn2.y * 0.42) * 1.45 + fZ * 4.2
+            );
+            vec3 viewPerturb = (viewMatrix * vec4(worldPerturb, 0.0)).xyz;
+            normal = normalize(normal + viewPerturb * fadeN * 0.78);
+          }
+        }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float wetShore = 1.0 - smoothstep(-0.15, 0.95, vTerrainWP.y);
         float snowSlopeR = 1.0 - smoothstep(0.32, 0.62, 1.0 - clamp(vTerrainWN.y, 0.0, 1.0));
@@ -568,6 +612,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
     if (Math.hypot(s.pt.x + 440, s.pt.z + 325) < 28) continue;
     if (Math.hypot(s.pt.x - LODGE_POS.x, s.pt.z - LODGE_POS.z) < 42) continue;
     if (Math.hypot(s.pt.x - (-345), s.pt.z - 448) < 28) continue;
+    if (Math.hypot(s.pt.x - 560, s.pt.z - (-15)) < 32) continue;
 
     const yaw = Math.atan2(s.tan.x, s.tan.z);
     if (Math.abs(s.pt.x) > 580 && pc < 418) {
@@ -633,6 +678,9 @@ export function buildWorld(scene, tex, sky, world, colliders) {
   addSign(330, 60, -Math.PI * 0.65, tex.signHarbor, 2.6, 1.35, 3.4);
   addSign(-455, -342, Math.PI * 0.15, tex.signSummit, 2.6, 1.35, 3.4);
   addSign(-358, 458, Math.PI * 0.85, tex.signOffroad, 2.6, 1.35, 3.4);
+  addSign(544, -30, -Math.PI * 0.5, tex.signTunnel, 2.9, 1.45, 3.6);
+  addSign(1755, -30, -Math.PI * 0.45, tex.signStation, 2.9, 1.45, 3.6);
+  addSign(2680, 152, Math.PI * 0.12, tex.signAirport, 2.9, 1.45, 3.6);
 
   // === 5. GRAND TIMBER BRIDGES (crisp oak PBR planks + stone piers + night lanterns!) ===
   function buildBridge({ centerX, zCenter, spanHalf, deckFn, pierXs }) {
@@ -1178,7 +1226,16 @@ export function buildWorld(scene, tex, sky, world, colliders) {
     turbineRotors.push({ rotor, phase: tx * 0.03 });
   }
 
-  // === DYNAMIC 6-LIGHT POOL FOR NIGHT (0 lights during day = HUGE mobile GPU win!) ===
+  // === 12. GRAND STONE TUNNEL, OUTER ALPS, RAILWAY STATION & AIRPORT ===
+  const tunnelsObj = buildTunnelsAndOuterWorld(
+    root, tex, world, terrainMat, colliders, lampPositions, emissiveLampMats,
+    buildRibbon, asphaltMat, shoulderMat, stoneMat, darkIronMat
+  );
+  const transitObj = buildOuterTransitWorld(
+    root, tex, colliders, lampPositions, emissiveLampMats, stoneMat, darkIronMat
+  );
+
+  // === DYNAMIC 6-LIGHT POOL (night lamps + always-on daytime tunnel sconces!) ===
   const lightPool = [];
   for (let i = 0; i < 6; i++) {
     const pl = new THREE.PointLight(0xffb55c, 0, 32, 1.5);
@@ -1189,6 +1246,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
   const idxArr = new Int16Array(lampPositions.length);
   const distArr = new Float32Array(lampPositions.length);
   for (let i = 0; i < idxArr.length; i++) idxArr[i] = i;
+  let lastPoolActive = false;
   let lastPoolNight = false;
   let lastPoolUpdate = -1e9;
 
@@ -1209,25 +1267,38 @@ export function buildWorld(scene, tex, sky, world, colliders) {
 
       lampBulbMat.emissiveIntensity = preset.isNight ? 3.8 : 0.85;
       lodgeWinMat.emissiveIntensity = preset.isNight ? 2.5 : 0.45;
+      for (const em of emissiveLampMats) {
+        em.mat.emissiveIntensity = preset.isNight ? em.night : em.day;
+      }
 
       // Spin wind turbines smoothly
       for (const tr of turbineRotors) {
         tr.rotor.rotation.z = time * 0.65 + tr.phase;
       }
 
-      // Pool 6 closest lamps at night (0 during daytime!)
+      // Animate Express Train, flying Airliner, windsock & ATC tower beacon
+      transitObj.update(dt, time, preset);
+
+      // Pool 6 closest lamps at night OR always-on tunnel lanterns during day!
       const isNight = !!preset.isNight;
-      if (isNight !== lastPoolNight) {
+      const nearTun = tunnelsObj.isNearTunnelLight(camPos);
+      const poolActive = isNight || nearTun;
+      if (poolActive !== lastPoolActive || isNight !== lastPoolNight) {
+        lastPoolActive = poolActive;
         lastPoolNight = isNight;
-        for (const pl of lightPool) { pl.visible = isNight; if (!isNight) pl.intensity = 0; }
+        for (const pl of lightPool) { pl.visible = poolActive; if (!poolActive) pl.intensity = 0; }
         lastPoolUpdate = -1e9;
       }
-      if (isNight && time - lastPoolUpdate > 0.14) {
+      if (poolActive && time - lastPoolUpdate > 0.14) {
         lastPoolUpdate = time;
         const cx = camPos.x;
         const cz = camPos.z;
         for (let i = 0; i < lampPositions.length; i++) {
           const lp = lampPositions[i];
+          if (!isNight && !lp.alwaysOn) {
+            distArr[i] = 1e12;
+            continue;
+          }
           const dx = lp.x - cx;
           const dz = lp.z - cz;
           distArr[i] = dx * dx + dz * dz;
@@ -1238,7 +1309,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
           const lp = lampPositions[li];
           const pl = lightPool[i];
           const d2 = distArr[li];
-          if (lp && d2 < 240 * 240) {
+          if (lp && d2 < 240 * 240 && (isNight || lp.alwaysOn)) {
             pl.position.set(lp.x, lp.y, lp.z);
             pl.color.setHex(lp.color);
             pl.distance = lp.dist;
@@ -1259,6 +1330,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
       const [crateG, fireG] = await Promise.all([
         loadGlb('./models/wooden_crate.glb').catch(() => null),
         loadGlb('./models/campfire.glb').catch(() => null),
+        transitObj.loadModels(),
       ]);
 
       if (crateG && crateG.scene && propCrateAnchors.length) {
@@ -1301,7 +1373,6 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         cf.position.set(campfireAnchor.x - ctr.x, campfireAnchor.y - box.min.y - 0.06, campfireAnchor.z - ctr.z);
         for (const fb of campfireAnchor.fallbacks) root.remove(fb);
         root.add(cf);
-        // Subtle warm glowing ember core inside the real stone-ring campfire!
         const ember = new THREE.Mesh(
           new THREE.SphereGeometry(0.42, 8, 8),
           new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.72 })
