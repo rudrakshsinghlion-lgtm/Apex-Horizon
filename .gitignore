@@ -1,8 +1,9 @@
-# Local build/previous APK binaries (latest release APK is published in GitHub Releases)
+# Local build/previous APK binaries (latest v7 APK is committed directly in repo root)
 *.apk
 *.idsig
 *.jks
 *.keystore
+!ApexHorizon3D-v7-OpenWorld.apk
 
 # OS / editor scratch
 .DS_Store

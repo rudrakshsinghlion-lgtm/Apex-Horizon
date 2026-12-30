@@ -5,7 +5,7 @@ An ultra-realistic 3D open-world driving, boating, sailing, and aerial drone exp
 ## Play & Download
 
 - **Play in Browser (GitHub Pages):** [https://rudrakshsinghlion-lgtm.github.io/Apex-Horizon/](https://rudrakshsinghlion-lgtm.github.io/Apex-Horizon/)
-- **Download Android APK (v7.0):** [Releases / v7.0](https://github.com/rudrakshsinghlion-lgtm/Apex-Horizon/releases/tag/v7.0) (`ApexHorizon3D-v7-OpenWorld.apk`, 32 MB)
+- **Download Android APK (v7.0):** [ApexHorizon3D-v7-OpenWorld.apk](https://github.com/rudrakshsinghlion-lgtm/Apex-Horizon/blob/main/ApexHorizon3D-v7-OpenWorld.apk) (32 MB)
   - Signed with the v5–v7 keystore (if upgrading from v4 or older, uninstall the previous app first if Android reports a signature conflict).
 
 ## Vehicles, Watercraft & Drone
