@@ -14,16 +14,6 @@ import {
   SOUTH_BRIDGE_Z,
   FORD_CX,
   FORD_Z,
-  TUNNEL_WEST_PORTAL,
-  TUNNEL_EAST_PORTAL,
-  RAIL_Z,
-  RAIL_START_X,
-  RAIL_END_X,
-  TRAIN_STATION_POS,
-  RUNWAY_CENTER_X,
-  RUNWAY_CENTER_Z,
-  RUNWAY_LEN,
-  RUNWAY_W,
   riverCenterX,
   riverHalfWidth,
   createWorldData,
@@ -45,11 +35,6 @@ const SURF_LABELS = ['ASPHALT', 'TIMBER', 'GRAVEL', 'GRASS', 'SAND', 'ROCK', 'SN
 
 const LANDMARKS = [
   { name: 'GRAND BRIDGE', tag: 'START', x: NORTH_BRIDGE_CX - 135, z: NORTH_BRIDGE_Z, yaw: Math.PI * 0.5 },
-  { name: 'GRAND STONE TUNNEL', tag: 'TUNNEL', x: TUNNEL_WEST_PORTAL.x - 42, z: TUNNEL_WEST_PORTAL.z, yaw: Math.PI * 0.5 },
-  { name: 'TUNNEL INTERIOR', tag: 'ARCH', x: 1240, z: TUNNEL_WEST_PORTAL.z, y: 8.15, yaw: Math.PI * 0.5 },
-  { name: 'ALPINE CENTRAL STATION', tag: 'TRAIN', x: TRAIN_STATION_POS.x, z: RAIL_Z + 52, yaw: Math.PI },
-  { name: 'ALPINE INTL AIRPORT', tag: 'AIRPORT', x: RUNWAY_CENTER_X, z: 266, yaw: 0 },
-  { name: 'RUNWAY 09 / 27', tag: '400 KM/H', x: RUNWAY_CENTER_X - 360, z: RUNWAY_CENTER_Z, yaw: Math.PI * 0.5 },
   { name: 'HARBOR PIER & SHIPS', tag: 'LAKE', x: HARBOR_CX + 10, z: HARBOR_Z, yaw: -Math.PI * 0.5 },
   { name: 'SNOWY SUMMIT DECK', tag: '4X4 PEAK', x: SUMMIT_POS.x + 8, z: SUMMIT_POS.z + 18, yaw: -Math.PI * 0.7 },
   { name: 'ALPINE LODGE & FUEL', tag: 'CAFE', x: LODGE_POS.x + 2, z: LODGE_POS.z + 14, yaw: Math.PI * 0.5 },
@@ -114,7 +99,19 @@ renderer.toneMappingExposure = SKY_PRESETS[0].exposure;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 4600);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 2900);
+
+// Half-res UnrealBloomPass for silky-smooth SUNSET & NIGHT glow!
+const composer = new THREE.EffectComposer(renderer);
+composer.addPass(new THREE.RenderPass(scene, camera));
+const bloomPass = new THREE.UnrealBloomPass(
+  new THREE.Vector2(Math.max(1, Math.round(window.innerWidth * 0.5)), Math.max(1, Math.round(window.innerHeight * 0.5))),
+  SKY_PRESETS[0].bloomStrength,
+  0.22,
+  SKY_PRESETS[0].bloomThreshold
+);
+composer.addPass(bloomPass);
+composer.addPass(new THREE.OutputPass());
 
 function damp(a, b, rate, dt) {
   return THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt));
@@ -292,6 +289,8 @@ function damp(a, b, rate, dt) {
     skyIdx = (skyIdx + 1) % SKY_PRESETS.length;
     const p = await sky.applyPreset(skyIdx);
     lblTime.textContent = p.label;
+    bloomPass.strength = p.bloomStrength;
+    bloomPass.threshold = p.bloomThreshold;
   };
   const cycleCar = () => { carIdx = (carIdx + 1) % VEHICLES.length; net.sendAction('car', { idx: carIdx }); };
   const cycleLights = () => { lightsMode = lightsMode === 'AUTO' ? 'ON' : lightsMode === 'ON' ? 'OFF' : 'AUTO'; lblLights.textContent = lightsMode; };
@@ -301,6 +300,8 @@ function damp(a, b, rate, dt) {
     lblGfx.textContent = g.label;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, g.dprCap));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.resolution.set(Math.max(1, Math.round(window.innerWidth * 0.5)), Math.max(1, Math.round(window.innerHeight * 0.5)));
     sky.setShadowMapSize(g.shadowSize);
     vegetation.setGrassRatio(g.grassRatio);
   };
@@ -314,9 +315,7 @@ function damp(a, b, rate, dt) {
     btn.className = 'landmark-btn';
     btn.innerHTML = `<span>${lm.name}</span><span class="landmark-tag">${lm.tag}</span>`;
     btn.addEventListener('click', () => {
-      const act = { x: lm.x, z: lm.z, yaw: lm.yaw };
-      if (Number.isFinite(lm.y)) act.y = lm.y;
-      net.sendAction('teleport', act);
+      net.sendAction('teleport', { x: lm.x, z: lm.z, yaw: lm.yaw });
       mapModal.classList.add('hidden');
     });
     landmarkListEl.appendChild(btn);
@@ -394,27 +393,16 @@ function damp(a, b, rate, dt) {
   });
   window.addEventListener('keyup', (e) => { keys.delete(e.code); syncInput(); });
 
-  // Pre-rendered static minimap background canvas (Emerald Valley + Grand Stone Tunnel + Outer Alps + Rail + Airport!)
-  const mapCoord = (x, z, size = 144) => [((x + 1180) / 4680) * size, size * 0.5 + (z / 4680) * size];
+  // Pre-rendered static minimap background canvas (2x expanded world!)
+  const mapCoord = (x, z, size = 144) => [size * 0.5 + x * (size / 2100), size * 0.5 + z * (size / 2100)];
   function renderStaticMapBg(size) {
     const c = document.createElement('canvas');
     c.width = size; c.height = size;
     const m = c.getContext('2d');
-    m.fillStyle = '#0a1220'; m.fillRect(0, 0, size, size);
-
-    // Subtle Outer Alps valley tint region east of x=1520
-    const [ox0, oy0] = mapCoord(1520, -1100, size);
-    const [ox1, oy1] = mapCoord(3460, 1100, size);
-    m.fillStyle = 'rgba(30, 52, 42, 0.52)';
-    m.fillRect(ox0, oy0, ox1 - ox0, oy1 - oy0);
-
-    // Divider mountain ridge hint along x = 1520
-    m.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    m.lineWidth = Math.max(1.5, size * 0.012);
-    m.beginPath(); m.moveTo(ox0, 0); m.lineTo(ox0, size); m.stroke();
+    m.fillStyle = '#0c1524'; m.fillRect(0, 0, size, size);
 
     // Draw river & widened Emerald Alpine Lake
-    m.fillStyle = 'rgba(34, 152, 198, 0.56)';
+    m.fillStyle = 'rgba(34, 152, 198, 0.52)';
     m.beginPath();
     for (let z = -1020; z <= 1020; z += 40) {
       const [x, y] = mapCoord(riverCenterX(z) - riverHalfWidth(z), z, size);
@@ -426,52 +414,20 @@ function damp(a, b, rate, dt) {
     }
     m.closePath(); m.fill();
 
-    // Draw Runway 09/27 tarmac bar
-    const [rx0, ry0] = mapCoord(RUNWAY_CENTER_X - RUNWAY_LEN * 0.5, RUNWAY_CENTER_Z - RUNWAY_W * 0.6, size);
-    const [rx1, ry1] = mapCoord(RUNWAY_CENTER_X + RUNWAY_LEN * 0.5, RUNWAY_CENTER_Z + RUNWAY_W * 0.6, size);
-    m.fillStyle = '#334155';
-    m.fillRect(rx0, ry0, Math.max(2, rx1 - rx0), Math.max(3, ry1 - ry0));
-    m.strokeStyle = 'rgba(248, 250, 252, 0.85)';
-    m.lineWidth = 1;
-    m.beginPath(); m.moveTo(rx0 + 2, (ry0 + ry1) * 0.5); m.lineTo(rx1 - 2, (ry0 + ry1) * 0.5); m.stroke();
-
-    // Draw Alpine Express Railway line (dashed steel white/gray)
-    const [rlx0, rly0] = mapCoord(RAIL_START_X, RAIL_Z, size);
-    const [rlx1, rly1] = mapCoord(RAIL_END_X, RAIL_Z, size);
-    m.save();
-    m.strokeStyle = '#93c5fd';
-    m.lineWidth = Math.max(1.5, size * 0.011);
-    m.setLineDash([Math.max(3, size * 0.016), Math.max(2, size * 0.010)]);
-    m.beginPath(); m.moveTo(rlx0, rly0); m.lineTo(rlx1, rly1); m.stroke();
-    m.restore();
-
-    // Draw Highway & Outer Alps paved loop
-    m.strokeStyle = 'rgba(226, 232, 240, 0.82)';
-    m.lineWidth = Math.max(1.6, size * 0.014);
-    for (const spl of [worldData.highway, worldData.tunnelApproach, worldData.outerPortalSpur, worldData.outerLoop]) {
-      m.beginPath();
-      for (let i = 0; i < spl.sampleCount; i += (spl.sampleCount > 200 ? 6 : 3)) {
-        const p = spl.samples[i].pt;
-        const [x, y] = mapCoord(p.x, p.z, size);
-        if (i === 0) m.moveTo(x, y); else m.lineTo(x, y);
-      }
-      if (spl.closed) m.closePath();
-      m.stroke();
+    // Draw Highway loop
+    m.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+    m.lineWidth = Math.max(2, size * 0.022);
+    m.beginPath();
+    for (let i = 0; i < worldData.highway.sampleCount; i += 6) {
+      const p = worldData.highway.samples[i].pt;
+      const [x, y] = mapCoord(p.x, p.z, size);
+      if (i === 0) m.moveTo(x, y); else m.lineTo(x, y);
     }
-
-    // Draw Grand Stone Tunnel (amber dashed)
-    const [tx0, ty0] = mapCoord(TUNNEL_WEST_PORTAL.x, TUNNEL_WEST_PORTAL.z, size);
-    const [tx1, ty1] = mapCoord(TUNNEL_EAST_PORTAL.x, TUNNEL_EAST_PORTAL.z, size);
-    m.save();
-    m.strokeStyle = '#fb923c';
-    m.lineWidth = Math.max(2.2, size * 0.018);
-    m.setLineDash([Math.max(3, size * 0.018), Math.max(2, size * 0.010)]);
-    m.beginPath(); m.moveTo(tx0, ty0); m.lineTo(tx1, ty1); m.stroke();
-    m.restore();
+    m.closePath(); m.stroke();
 
     // Draw Gravel Summit & Off-Road trails
     m.strokeStyle = 'rgba(217, 169, 98, 0.72)';
-    m.lineWidth = Math.max(1.2, size * 0.010);
+    m.lineWidth = Math.max(1.5, size * 0.015);
     for (const spl of [worldData.summitTrail, worldData.offroadTrail, worldData.harborSpur]) {
       m.beginPath();
       for (let i = 0; i < spl.sampleCount; i += 3) {
@@ -484,7 +440,7 @@ function damp(a, b, rate, dt) {
     }
 
     // Highlight bridges
-    m.strokeStyle = '#f59e0b'; m.lineWidth = Math.max(2.0, size * 0.016);
+    m.strokeStyle = '#f59e0b'; m.lineWidth = Math.max(2.5, size * 0.026);
     for (const [cx, half, z] of [[NORTH_BRIDGE_CX, 84, NORTH_BRIDGE_Z], [SOUTH_BRIDGE_CX, 84, SOUTH_BRIDGE_Z]]) {
       const [x1, y1] = mapCoord(cx - half, z, size);
       const [x2, y2] = mapCoord(cx + half, z, size);
@@ -494,8 +450,8 @@ function damp(a, b, rate, dt) {
     // Landmark pins
     for (const lm of LANDMARKS) {
       const [x, y] = mapCoord(lm.x, lm.z, size);
-      m.fillStyle = lm.tag === 'LAKE' ? '#38bdf8' : lm.tag === '4X4 PEAK' ? '#f8fafc' : lm.tag === 'TRAIN' ? '#60a5fa' : lm.tag === 'AIRPORT' || lm.tag === '400 KM/H' ? '#c084fc' : lm.tag === 'TUNNEL' || lm.tag === 'ARCH' ? '#fb923c' : '#fbbf24';
-      m.beginPath(); m.arc(x, y, Math.max(2.0, size * 0.014), 0, Math.PI * 2); m.fill();
+      m.fillStyle = lm.tag === 'LAKE' ? '#38bdf8' : lm.tag === '4X4 PEAK' ? '#f8fafc' : '#fbbf24';
+      m.beginPath(); m.arc(x, y, Math.max(2.2, size * 0.016), 0, Math.PI * 2); m.fill();
     }
     return c;
   }
@@ -510,7 +466,7 @@ function damp(a, b, rate, dt) {
       minimapCtx.fillStyle = '#38bdf8';
       for (let i = 0; i < npcs.length; i++) {
         const [x, y] = mapCoord(npcs[i].x, npcs[i].z, 144);
-        minimapCtx.beginPath(); minimapCtx.arc(x, y, 1.8, 0, Math.PI * 2); minimapCtx.fill();
+        minimapCtx.beginPath(); minimapCtx.arc(x, y, 2.0, 0, Math.PI * 2); minimapCtx.fill();
       }
     }
     if (players) {
@@ -520,7 +476,7 @@ function damp(a, b, rate, dt) {
         minimapCtx.translate(x, y);
         minimapCtx.rotate(-p.yaw + Math.PI);
         minimapCtx.fillStyle = p.id === myId ? '#fb7185' : '#a3e635';
-        minimapCtx.beginPath(); minimapCtx.moveTo(0, -5.5); minimapCtx.lineTo(3.8, 4.0); minimapCtx.lineTo(-3.8, 4.0); minimapCtx.closePath(); minimapCtx.fill();
+        minimapCtx.beginPath(); minimapCtx.moveTo(0, -6); minimapCtx.lineTo(4.2, 4.5); minimapCtx.lineTo(-4.2, 4.5); minimapCtx.closePath(); minimapCtx.fill();
         minimapCtx.restore();
       }
     }
@@ -531,20 +487,10 @@ function damp(a, b, rate, dt) {
     worldMapCtx.drawImage(wmBg, 0, 0);
     worldMapCtx.font = 'bold 9px sans-serif';
     worldMapCtx.textAlign = 'center';
-    const shortLabels = {
-      'GRAND STONE TUNNEL': 'TUNNEL',
-      'TUNNEL INTERIOR': '',
-      'ALPINE CENTRAL STATION': 'STATION',
-      'ALPINE INTL AIRPORT': 'AIRPORT',
-      'RUNWAY 09 / 27': 'RWY 09/27',
-    };
     for (const lm of LANDMARKS) {
-      const label = lm.name in shortLabels ? shortLabels[lm.name] : lm.name.split(' ')[0];
-      if (!label) continue;
       const [x, y] = mapCoord(lm.x, lm.z, 320);
       worldMapCtx.fillStyle = '#f8fafc';
-      const yOff = lm.tag === '400 KM/H' ? 14 : lm.tag === 'AIRPORT' ? -10 : -6;
-      worldMapCtx.fillText(label, x, y + yOff);
+      worldMapCtx.fillText(lm.name.split(' ')[0], x, y - 6);
     }
     const [px, py] = mapCoord(playerPos.x, playerPos.z, 320);
     worldMapCtx.fillStyle = '#fb7185';
@@ -555,6 +501,8 @@ function damp(a, b, rate, dt) {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.resolution.set(Math.max(1, Math.round(window.innerWidth * 0.5)), Math.max(1, Math.round(window.innerHeight * 0.5)));
   });
 
   let customCam = null;
@@ -669,12 +617,10 @@ function damp(a, b, rate, dt) {
         camGoal.set(me.x - fx * dist, me.y + height, me.z - fz * dist);
         camTarget.set(me.x + fx * lookFwd, me.y + lookY, me.z + fz * lookFwd);
         if (camGoal.y < me.cy) camGoal.y = me.cy;
-        if (me.cm !== undefined && camGoal.y > me.cm) camGoal.y = me.cm;
         const f = damp(camera.fov, (isDrone ? 58 : isShip ? 58 : 56) + spdT * (isShip ? 5 : 14), 7, dt);
         if (Math.abs(f - lastFov) > 0.04) { camera.fov = f; camera.updateProjectionMatrix(); lastFov = f; }
         camPosSmooth.lerp(camGoal, 1 - Math.exp(-10 * dt));
         camLookSmooth.lerp(camTarget, 1 - Math.exp(-14 * dt));
-        if (me.cm !== undefined && camPosSmooth.y > me.cm) camPosSmooth.y = me.cm;
         camera.position.copy(camPosSmooth);
         if (camShake > 0.01) {
           camera.position.x += (Math.random() - 0.5) * camShake * 0.55;
@@ -693,18 +639,17 @@ function damp(a, b, rate, dt) {
       } else {
         if (!dragging) orbitYaw += dt * 0.22;
         const orbR = spec.camDist ? spec.camDist * 1.02 : (isShip ? 40.0 : isBoat ? 14.5 : isDrone ? 3.4 : isOff ? 8.6 : 7.6);
-        let oy = me.y + Math.sin(orbitPitch) * orbR + (isDrone ? 0.4 : isShip ? 4.2 : 1.05);
-        if (me.cm !== undefined && oy > me.cm) oy = me.cm;
         camera.position.set(
           me.x + Math.sin(me.yaw + orbitYaw) * Math.cos(orbitPitch) * orbR,
-          oy,
+          me.y + Math.sin(orbitPitch) * orbR + (isDrone ? 0.4 : isShip ? 4.2 : 1.05),
           me.z + Math.cos(me.yaw + orbitYaw) * Math.cos(orbitPitch) * orbR
         );
         camera.lookAt(me.x, me.y + (isDrone ? 0.0 : isShip ? 4.0 : 0.95), me.z);
       }
     }
 
-    renderer.render(scene, camera);
+    if (GFX_PRESETS[gfxIdx].bloom && preset.bloomStrength > 0.001) composer.render();
+    else renderer.render(scene, camera);
     frame++;
   }
 
@@ -736,16 +681,13 @@ function damp(a, b, rate, dt) {
     getVehicles: () => VEHICLES.map((v, i) => ({ i, id: v.id, name: v.name, model: v.model, rotY: v.rotY || 0 })),
     setSpeedLimit(kmh) { applySpeedLimit(kmh); },
     openSpeedModal(show) { speedModal.classList.toggle('hidden', !show); },
-    openMapModal(show) { if (show) drawWorldMap(); mapModal.classList.toggle('hidden', !show); },
-    teleport(x, z, yaw = 0, y = undefined) {
-      const act = { x, z, yaw };
-      if (Number.isFinite(y)) act.y = y;
-      net.sendAction('teleport', act);
-    },
+    teleport(x, z, yaw = 0) { net.sendAction('teleport', { x, z, yaw }); },
     async setSky(idx) {
       skyIdx = idx % SKY_PRESETS.length;
       const p = await sky.applyPreset(skyIdx);
       lblTime.textContent = p.label;
+      bloomPass.strength = p.bloomStrength;
+      bloomPass.threshold = p.bloomThreshold;
     },
     renderFrame(snapCam = false) {
       if (snapCam) {
@@ -764,9 +706,7 @@ function damp(a, b, rate, dt) {
           const h = spec.camHeight ?? (isShip ? 16.5 : isBoat ? 5.8 : isDrone ? 1.08 : isOff ? 3.0 : 2.15);
           const lookFwd = isShip ? 10.0 : isBoat ? 6.0 : isDrone ? 5.2 : 4.6;
           const lookY = isShip ? 4.6 : isBoat ? 1.4 : isDrone ? -0.45 : isOff ? 1.45 : 1.05;
-          let cy = Math.max(me.y + h, me.cy);
-          if (me.cm !== undefined && cy > me.cm) cy = me.cm;
-          camPosSmooth.set(me.x - fx * d, cy, me.z - fz * d);
+          camPosSmooth.set(me.x - fx * d, Math.max(me.y + h, me.cy), me.z - fz * d);
           camLookSmooth.set(me.x + fx * lookFwd, me.y + lookY, me.z + fz * lookFwd);
           camera.fov = isDrone ? 58 : isShip ? 58 : 56; camera.updateProjectionMatrix();
         }
@@ -774,14 +714,10 @@ function damp(a, b, rate, dt) {
       frame = 0;
       tick(0.016, performance.now());
     },
-    advanceAnim(sec) {
-      elapsed += sec;
-      worldView.update(sec, elapsed, sky.getPreset(), camera.position);
-    },
     getPos() {
       const st = net.getInterpolatedState(performance.now());
       const me = st?.players.find((p) => p.id === st.myId);
-      return me ? { x: me.x, y: me.y, z: me.z, yaw: me.yaw, spd: me.spd, gr: me.gr, sf: me.sf, zc: me.zc, zone: ZONE_NAMES[me.zc] } : null;
+      return me ? { x: me.x, y: me.y, z: me.z, yaw: me.yaw, spd: me.spd, gr: me.gr, sf: me.sf } : null;
     },
     getCollidersCount: () => colliders.list.length,
     getPerf() {

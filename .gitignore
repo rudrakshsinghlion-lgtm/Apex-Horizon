@@ -1,9 +1,9 @@
-# Local build/previous APK binaries (latest v9 APK is committed directly in repo root)
+# Local build/previous APK binaries (latest v7 APK is committed directly in repo root)
 *.apk
 *.idsig
 *.jks
 *.keystore
-!ApexHorizon3D-v9-OpenWorld.apk
+!ApexHorizon3D-v7-OpenWorld.apk
 
 # OS / editor scratch
 .DS_Store

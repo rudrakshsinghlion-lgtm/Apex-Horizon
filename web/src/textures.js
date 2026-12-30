@@ -238,138 +238,10 @@ function makeSkid() {
   return t;
 }
 
-function makeStoneEngraving(title, subtitle) {
-  const W = 1024, H = 256;
-  const dc = document.createElement('canvas'); dc.width = W; dc.height = H;
-  const d = dc.getContext('2d');
-  const bg = d.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#9a9fa6'); bg.addColorStop(0.5, '#7e838a'); bg.addColorStop(1, '#5e636a');
-  d.fillStyle = bg; d.fillRect(0, 0, W, H);
-  for (let i = 0; i < 6500; i++) {
-    const x = hash2(i, 1.7) * W;
-    const y = hash2(i, 4.3) * H;
-    const v = 78 + hash2(i, 8.1) * 76;
-    d.fillStyle = `rgba(${v},${v},${v + 2},0.16)`;
-    d.fillRect(x, y, 2 + hash2(i, 2.9) * 3, 2);
-  }
-  d.strokeStyle = 'rgba(22,24,28,0.6)'; d.lineWidth = 4;
-  for (let bx = 128; bx < W; bx += 192) { d.beginPath(); d.moveTo(bx, 0); d.lineTo(bx, H); d.stroke(); }
-
-  const hc = document.createElement('canvas'); hc.width = W; hc.height = H;
-  const h = hc.getContext('2d'); h.fillStyle = '#909090'; h.fillRect(0, 0, W, H);
-  for (const [ctx, col, lw] of [[d, '#282a2e', 10], [h, '#202020', 12]]) {
-    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.strokeRect(20, 20, W - 40, H - 40);
-    ctx.lineWidth = lw * 0.45; ctx.strokeRect(38, 38, W - 76, H - 76);
-  }
-  d.strokeStyle = 'rgba(232,236,240,0.55)'; d.lineWidth = 3; d.strokeRect(24, 24, W - 48, H - 48);
-  for (const mx of [104, W - 104]) {
-    d.strokeStyle = '#25272b'; d.lineWidth = 5;
-    d.beginPath(); d.arc(mx, H / 2, 46, 0, Math.PI * 2); d.stroke();
-    h.strokeStyle = '#222'; h.lineWidth = 7;
-    h.beginPath(); h.arc(mx, H / 2, 46, 0, Math.PI * 2); h.stroke();
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      d.beginPath(); d.moveTo(mx + Math.cos(a) * 14, H / 2 + Math.sin(a) * 14);
-      d.lineTo(mx + Math.cos(a) * 40, H / 2 + Math.sin(a) * 40); d.stroke();
-    }
-    d.fillStyle = '#e5c98a'; d.beginPath(); d.arc(mx, H / 2, 10, 0, Math.PI * 2); d.fill();
-  }
-  d.textAlign = 'center'; d.textBaseline = 'middle'; h.textAlign = 'center'; h.textBaseline = 'middle';
-  d.font = '900 62px Georgia, serif'; h.font = '900 62px Georgia, serif';
-  d.fillStyle = 'rgba(248,250,252,0.72)'; d.fillText(title, W / 2 + 2, 108);
-  d.fillStyle = '#181a1f'; d.fillText(title, W / 2 - 1, 105);
-  d.fillStyle = '#f3ddb0'; d.fillText(title, W / 2 + 0.5, 105);
-  h.fillStyle = '#0f0f0f'; h.fillText(title, W / 2, 106);
-
-  d.font = '800 29px Georgia, serif'; h.font = '800 29px Georgia, serif';
-  d.fillStyle = 'rgba(240,244,248,0.55)'; d.fillText(subtitle, W / 2 + 1.5, 175.5);
-  d.fillStyle = '#1d2026'; d.fillText(subtitle, W / 2, 174);
-  d.fillStyle = '#ebd7ad'; d.fillText(subtitle, W / 2, 173);
-  h.fillStyle = '#181818'; h.fillText(subtitle, W / 2, 174);
-
-  const hd = h.getImageData(0, 0, W, H).data;
-  const nc = document.createElement('canvas'); nc.width = W; nc.height = H;
-  const nctx = nc.getContext('2d'); const nImg = nctx.createImageData(W, H); const nd = nImg.data;
-  const strength = 2.6;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const xl = hd[(y * W + Math.max(0, x - 1)) * 4] / 255;
-      const xr = hd[(y * W + Math.min(W - 1, x + 1)) * 4] / 255;
-      const yt = hd[(Math.max(0, y - 1) * W + x) * 4] / 255;
-      const yb = hd[(Math.min(H - 1, y + 1) * W + x) * 4] / 255;
-      const dx = (xl - xr) * strength, dy = (yt - yb) * strength, dz = 1;
-      const il = 1 / Math.hypot(dx, dy, dz);
-      const o = (y * W + x) * 4;
-      nd[o] = (dx * il * 0.5 + 0.5) * 255;
-      nd[o + 1] = (dy * il * 0.5 + 0.5) * 255;
-      nd[o + 2] = (dz * il * 0.5 + 0.5) * 255;
-      nd[o + 3] = 255;
-    }
-  }
-  nctx.putImageData(nImg, 0, 0);
-  const diff = new THREE.CanvasTexture(dc); diff.colorSpace = THREE.SRGBColorSpace; diff.anisotropy = 8;
-  const nor = new THREE.CanvasTexture(nc); nor.anisotropy = 8;
-  return { diff, nor };
-}
-
-function makeRunwayTexture(asphImg, aniso) {
-  const W = 512, H = 2048;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  if (asphImg) {
-    for (let y = 0; y < H; y += 256) {
-      for (let x = 0; x < W; x += 256) ctx.drawImage(asphImg, x, y, 256, 256);
-    }
-    ctx.fillStyle = 'rgba(22, 26, 32, 0.42)';
-    ctx.fillRect(0, 0, W, H);
-  } else {
-    ctx.fillStyle = '#2d3138'; ctx.fillRect(0, 0, W, H);
-  }
-  // Tire touchdown rubber marks
-  for (const [cy, alpha] of [[320, 0.34], [H - 320, 0.34]]) {
-    const g = ctx.createLinearGradient(0, cy - 190, 0, cy + 190);
-    g.addColorStop(0, 'rgba(10,12,14,0)'); g.addColorStop(0.5, `rgba(10,12,14,${alpha})`); g.addColorStop(1, 'rgba(10,12,14,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(W * 0.30, cy - 190, W * 0.14, 380);
-    ctx.fillRect(W * 0.56, cy - 190, W * 0.14, 380);
-  }
-  // Crisp white edge lines
-  ctx.fillStyle = 'rgba(242,245,248,0.92)';
-  ctx.fillRect(22, 20, 14, H - 40);
-  ctx.fillRect(W - 36, 20, 14, H - 40);
-  // Piano-key threshold bars (both ends)
-  for (const ty of [34, H - 154]) {
-    for (let k = 0; k < 8; k++) {
-      if (k === 4) continue;
-      const x = 58 + k * 50;
-      ctx.fillRect(x, ty, 30, 120);
-    }
-  }
-  // Touchdown zone aiming bars
-  for (const ty of [290, H - 390]) {
-    ctx.fillRect(96, ty, 64, 100);
-    ctx.fillRect(W - 160, ty, 64, 100);
-  }
-  // Dashed centerline
-  for (let y = 390; y < H - 390; y += 112) {
-    ctx.fillRect(W / 2 - 9, y, 18, 62);
-  }
-  // Runway numbers 09 & 27
-  ctx.fillStyle = 'rgba(245,248,252,0.95)';
-  ctx.font = '900 84px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('27', W / 2, H - 220);
-  ctx.save(); ctx.translate(W / 2, 220); ctx.rotate(Math.PI); ctx.fillText('09', 0, 0); ctx.restore();
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = aniso;
-  return t;
-}
-
 export async function loadAllTextures(maxAniso = 8) {
   const loader = new THREE.TextureLoader();
   const roadAniso = Math.min(8, maxAniso);
-  const secAniso = Math.min(8, maxAniso);
+  const secAniso = Math.min(4, maxAniso);
 
   const [
     asphDiff, asphNor, asphRough,
@@ -439,23 +311,15 @@ export async function loadAllTextures(maxAniso = 8) {
     loadTex(loader, './textures/sail_canvas_nor.jpg', { aniso: secAniso }),
   ]);
 
-  grassTuftMap.wrapS = 1001;
-  grassTuftMap.wrapT = 1001;
+  grassTuftMap.wrapS = THREE.ClampToEdgeWrapping;
+  grassTuftMap.wrapT = THREE.ClampToEdgeWrapping;
 
   const { roadMap, roadRough } = makeRoadMaps(asphDiff.image, asphRough.image, roadAniso);
-  const runwayMap = makeRunwayTexture(asphDiff.image, roadAniso);
-  const tunnelEngrave = makeStoneEngraving('ALPS TRANSIT', 'EST. 1894  •  GRAND STONE TUNNEL');
-  const outerEngrave = makeStoneEngraving('VALLEY PORTAL', 'RETURN TO EMERALD LAKE');
-  const stationSign = makeStoneEngraving('ALPINE CENTRAL', 'EXPRESS RAILWAY STATION');
 
   return {
     roadMap,
     roadNormal: asphNor,
     roadRough,
-    runwayMap,
-    tunnelEngrave,
-    outerEngrave,
-    stationSign,
     grassDiff, grassNor, grassRough,
     grassGroundDiff, grassGroundNor, grassGroundRough,
     grassTuftMap,
@@ -478,9 +342,6 @@ export async function loadAllTextures(maxAniso = 8) {
     signHarbor: makeSignTexture('brown', 'HARBOR PIER', 'WOODEN SHIPS'),
     signSummit: makeSignTexture('brown', 'SNOWY SUMMIT', '4X4 TRAIL ↑'),
     signOffroad: makeSignTexture('brown', 'OFF-ROAD PARK', 'REDWOOD RALLY'),
-    signTunnel: makeSignTexture('highway', 'STONE TUNNEL', 'STATION & AIRPORT →'),
-    signStation: makeSignTexture('highway', 'ALPINE CENTRAL', 'EXPRESS RAILWAY →'),
-    signAirport: makeSignTexture('highway', 'ALPINE AIRPORT', 'RUNWAY 09 / 27 →'),
     signChevron: makeSignTexture('chevron', ''),
     signFuel: makeSignTexture('fuel', 'APEX ALPINE STATION  •  OPEN 24H'),
     lodgeWindowMap: makeLodgeWindow(),

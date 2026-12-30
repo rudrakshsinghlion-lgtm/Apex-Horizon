@@ -81,13 +81,6 @@ export function createSkySystem(renderer, scene) {
 
         float sunCos = max(0.0, dot(d, normalize(uSunDir)));
         if (uIsNight < 0.5) {
-          float up = clamp(d.y, 0.0, 1.0);
-          float noonBoost = smoothstep(0.26, 0.52, uSunDir.y);
-          vec3 cleanHoriz = mix(uCloudTint * 1.04, vec3(0.76, 0.89, 1.0), 0.30 + noonBoost * 0.38);
-          vec3 cleanZenith = mix(vec3(0.11, 0.34, 0.76), uSunColor * 0.25 + vec3(0.12, 0.33, 0.72), 0.25);
-          vec3 cleanSky = mix(cleanHoriz, cleanZenith, pow(clamp(up * 1.45, 0.0, 1.0), 0.58));
-          float bandMask = (1.0 - smoothstep(0.56, 0.80, d.y)) * (0.45 + 0.55 * noonBoost);
-          col = mix(col, cleanSky, bandMask);
           float halo = pow(sunCos, 12.0) * 0.35 + pow(sunCos, 140.0) * 1.1;
           float disc = smoothstep(0.9992, 0.9997, sunCos) * 4.5;
           col += uSunColor * (halo + disc) * smoothstep(-0.04, 0.04, d.y);
@@ -128,7 +121,7 @@ export function createSkySystem(renderer, scene) {
   });
 
   // renderOrder=999 keeps sky dome drawn AFTER opaque terrain/trees so hardware Early-Z skips ~60% of pixels!
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(4800, 48, 24), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2400, 48, 24), skyMat);
   skyDome.frustumCulled = false;
   skyDome.renderOrder = 999;
   scene.add(skyDome);

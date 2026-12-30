@@ -141,67 +141,6 @@ export function initPwa() {
   btnClose.addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
 
-  // === IMMERSIVE FULLSCREEN (hides Android status bar & navigation bar!) ===
-  const btnFs = document.getElementById('btn-fullscreen');
-  const lblFs = document.getElementById('label-fullscreen');
-  let userExitedFs = false;
-
-  const isFsActive = () =>
-    Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-
-  function syncFsUi() {
-    if (!lblFs) return;
-    lblFs.textContent = isFsActive() ? 'EXIT' : 'FS';
-  }
-
-  async function requestImmersive() {
-    if (isFsActive()) return;
-    const el = document.documentElement;
-    try {
-      if (el.requestFullscreen) {
-        try {
-          await el.requestFullscreen({ navigationUI: 'hide' });
-        } catch {
-          await el.requestFullscreen();
-        }
-      } else if (el.webkitRequestFullscreen) {
-        await el.webkitRequestFullscreen();
-      }
-      if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
-      }
-    } catch (_) {
-      // Browser declined (e.g., iOS Safari without fullscreen element support)
-    }
-    syncFsUi();
-  }
-
-  async function toggleFullscreen() {
-    if (isFsActive()) {
-      userExitedFs = true;
-      try {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
-      } catch (_) {}
-    } else {
-      userExitedFs = false;
-      await requestImmersive();
-    }
-    syncFsUi();
-  }
-
-  btnFs?.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
-  document.addEventListener('fullscreenchange', syncFsUi);
-  document.addEventListener('webkitfullscreenchange', syncFsUi);
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) toggleFullscreen(); });
-  // When launched from Home Screen as PWA, automatically hide status & navigation bar on first tap!
-  window.addEventListener('pointerdown', () => {
-    if (isStandalone() && !userExitedFs && !isFsActive()) {
-      requestImmersive();
-    }
-  }, { passive: true });
-  syncFsUi();
-
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       const d = event.data;
