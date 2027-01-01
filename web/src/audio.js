@@ -144,6 +144,16 @@ export function createAudioSystem() {
       const isBoat = soundType === 'boat_v8';
       const isShip = soundType === 'ship_sail';
       const isDrone = soundType === 'drone';
+      const isHuman = soundType === 'none';
+      if (isHuman) {
+        engGain.gain.setTargetAtTime(0, now, 0.05);
+        screechGain.gain.setTargetAtTime(0, now, 0.05);
+        gravelGain.gain.setTargetAtTime(0, now, 0.05);
+        waterGain.gain.setTargetAtTime(surf === 7 ? Math.min(0.18, speedNorm * 0.25) : 0, now, 0.06);
+        windGain.gain.setTargetAtTime(Math.min(0.06, speedNorm * 0.08), now, 0.08);
+        lastGear = gear;
+        return;
+      }
       const baseFreq = isDrone
         ? 110 + rpm * 165
         : isShip

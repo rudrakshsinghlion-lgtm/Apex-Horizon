@@ -97,6 +97,9 @@ export async function buildVegetation(scene, world, tex, colliders, grassRatio =
   });
 
   function isClearOfLandmarks(x, z, pad = 0) {
+    if (x > 1065 - pad) return false;
+    if (world.gateRoad && world.gateRoad.findClosest(x, z).dist < 18 + pad) return false;
+    if (Math.hypot(x - 1120, z - 180) < 65 + pad) return false;
     if (world.isOnBridgeSpan(x, z) || world.isOnPierDeck(x, z)) return false;
     if (Math.hypot(x - LODGE_POS.x, z - LODGE_POS.z) < 42 + pad) return false;
     if (Math.hypot(x - (HARBOR_CX + 18), z - HARBOR_Z) < 62 + pad) return false;
@@ -531,5 +534,6 @@ export async function buildVegetation(scene, world, tex, colliders, grassRatio =
       }
     },
     setGrassRatio,
+    treeAssets: { oakLarge, aspenMed, pineLarge, pineMed, bush1 },
   };
 }

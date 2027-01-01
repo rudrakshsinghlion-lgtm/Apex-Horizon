@@ -58,7 +58,7 @@ export function createNetClient({ onStatus, onWelcome, onEvent }) {
   const pMap = new Map();
   const pOut = [];
   const nOut = [];
-  const retObj = { myId: null, players: pOut, npcs: nOut };
+  const retObj = { myId: null, players: pOut, npcs: nOut, gates: null };
   const seenEvents = new Set();
 
   function setStatus(s, msg = '') {
@@ -251,9 +251,11 @@ export function createNetClient({ onStatus, onWelcome, onEvent }) {
     inputState.drift = !!inp.drift;
     inputState.up = !!inp.up;
     inputState.down = !!inp.down;
-    const sig = `${+inputState.left}${+inputState.right}${+inputState.gas}${+inputState.brake}${+inputState.drift}${+inputState.up}${+inputState.down}`;
+    const jx = Math.max(-1, Math.min(1, Number(inp.jx) || 0));
+    const jz = Math.max(-1, Math.min(1, Number(inp.jz) || 0));
+    const sig = `${+inputState.left}${+inputState.right}${+inputState.gas}${+inputState.brake}${+inputState.drift}${+inputState.up}${+inputState.down}|${jx.toFixed(2)},${jz.toFixed(2)}`;
     const now = performance.now();
-    if (!force && sig === lastInputSig && (sig === '0000000' || now - lastInputTime < 55)) return;
+    if (!force && sig === lastInputSig && (sig.startsWith('0000000|0.00,0.00') || now - lastInputTime < 45)) return;
     lastInputSig = sig;
     lastInputTime = now;
     seq++;
@@ -266,6 +268,8 @@ export function createNetClient({ onStatus, onWelcome, onEvent }) {
       drift: +inputState.drift,
       up: +inputState.up,
       down: +inputState.down,
+      jx,
+      jz,
       seq,
     });
   }
@@ -340,6 +344,7 @@ export function createNetClient({ onStatus, onWelcome, onEvent }) {
         d.colorIdx = b[8] || 0;
       }
       retObj.myId = myId;
+      retObj.gates = Array.isArray(s1.g) ? s1.g : null;
       return retObj;
     },
     getMode: () => mode,

@@ -211,6 +211,7 @@ export function createSkySystem(renderer, scene) {
       sunLight.position.set(sx + sunOffset.x, targetPos.y + sunOffset.y, sz + sunOffset.z);
     },
     setShadowMapSize(size) {
+      if (size <= 0) return;
       if (sunLight.shadow.mapSize.x !== size) {
         sunLight.shadow.mapSize.set(size, size);
         sunLight.shadow.map?.dispose();

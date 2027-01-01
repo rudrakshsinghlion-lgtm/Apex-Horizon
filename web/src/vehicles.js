@@ -1,5 +1,6 @@
 import { THREE } from '../assets/vendor.js';
 import { NPC_COLORS } from './vehiclesData.js';
+import { applyLimbAnimation } from './limbAnim.js';
 
 export function createVehicleFactory(scene, tex) {
   const draco = new THREE.DRACOLoader();
@@ -498,12 +499,72 @@ export function createVehicleFactory(scene, tex) {
         './models/luxury_yacht.glb',
         './models/dutch_ship.glb',
         './models/drone.glb',
+        './models/npcs/realistic_young_man.glb',
       ];
       const loaded = await Promise.all(urls.map((u) => loadGlb(u)));
       urls.forEach((u, i) => templates.set(u, loaded[i].scene));
     },
     getTemplate: (url) => templates.get(url),
     createPlayerVehicle(spec, isLocalPlayer = true) {
+      if (spec.model === 'human') {
+        const root = new THREE.Group();
+        const chassis = new THREE.Group();
+        root.add(chassis);
+        const tpl = templates.get(spec.glbUrl || './models/npcs/realistic_young_man.glb');
+        const model = tpl.clone(true);
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = true;
+          o.receiveShadow = true;
+          if (o.material && o.material.isMeshStandardMaterial) {
+            o.material.envMapIntensity = 0.85;
+            o.material.roughness = Math.max(0.45, o.material.roughness || 0.72);
+          }
+        });
+        model.updateMatrixWorld(true);
+        let box = new THREE.Box3().setFromObject(model);
+        const sz = new THREE.Vector3(); box.getSize(sz);
+        const sc = 1.78 / Math.max(0.1, sz.y);
+        model.scale.multiplyScalar(sc);
+        model.updateMatrixWorld(true);
+        box = new THREE.Box3().setFromObject(model);
+        const ctr = new THREE.Vector3(); box.getCenter(ctr);
+        model.position.set(-ctr.x, -box.min.y, -ctr.z);
+        const anim = applyLimbAnimation(model, { mode: 'biped', amp: 0.62, hipFrac: 0.50, shoulderFrac: 0.77, armXFrac: 0.42, cloneMaterial: true });
+        chassis.add(model);
+        root.add(makeContactShadow(0.95, 0.95));
+        let shadowActive = true;
+        let lastSpin = 0;
+        let idleT = 0;
+        let sitBlend = 0;
+        return {
+          root, chassis, spec,
+          halfWidth: 0.35, halfLength: 0.35,
+          setShadowActive(flag) {
+            if (shadowActive === flag) return;
+            shadowActive = flag;
+            model.traverse((o) => { if (o.isMesh) o.castShadow = flag; });
+          },
+          setBrakeLights() {},
+          setHeadlights() {},
+          applyVisualState(wheelSpin, _st, _br, _bp, isSeated = false) {
+            const delta = Math.abs((wheelSpin || 0) - lastSpin);
+            lastSpin = wheelSpin || 0;
+            idleT += 0.016;
+            const targetSit = isSeated ? 1.0 : 0.0;
+            sitBlend += (targetSit - sitBlend) * (isSeated ? 0.35 : 0.25);
+            const moveBlend = isSeated ? 0 : Math.min(1, delta / 0.045);
+            if (anim.uniforms) {
+              anim.uniforms.uWalkPhase.value = lastSpin;
+              anim.uniforms.uWalkAmp.value = anim.uniforms.uWalkAmp.value * 0.82 + (0.64 * moveBlend) * 0.18;
+              anim.uniforms.uIdleTime.value = idleT;
+              anim.uniforms.uSitBlend.value = sitBlend;
+            }
+            chassis.position.y = Math.abs(Math.sin(lastSpin)) * 0.055 * moveBlend + (0.08 * sitBlend);
+            chassis.position.z = 0.12 * sitBlend;
+          },
+        };
+      }
       return buildGlbVehicle(spec, { isPlayer: isLocalPlayer, useLod: false });
     },
     createTrafficRenderer(count = 14) {
@@ -536,10 +597,12 @@ export function createVehicleFactory(scene, tex) {
             const st = states[i];
             const v = npcs[i];
             const dx = st.x - px, dz = st.z - pz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > 880 * 880) { v.root.visible = false; continue; }
             v.root.visible = true;
             v.root.position.set(st.x, st.y, st.z);
             v.root.rotation.set(st.pitch, st.yaw, 0, 'YXZ');
-            v.setShadowActive(dx * dx + dz * dz < 68 * 68);
+            v.setShadowActive(d2 < 68 * 68);
             v.setBrakeLights(st.braking);
             v.setHeadlights(headlightsOn);
             v.applyVisualState(st.wheelSpin, 0, st.bodyRoll, 0);

@@ -1,10 +1,25 @@
 import {
   PLAYABLE_LIMIT_X,
+  PLAYABLE_LIMIT_X_MIN,
   PLAYABLE_LIMIT_Z,
   NORTH_BRIDGE_CX,
   NORTH_BRIDGE_Z,
   SOUTH_BRIDGE_CX,
   SOUTH_BRIDGE_Z,
+  GATE_X,
+  GATE_Z,
+  JUNGLE_GATE_X,
+  JUNGLE_GATE_Z,
+  DINO_GATE_X,
+  DINO_GATE_Z,
+  BEACH_GATE_X,
+  BEACH_GATE_Z,
+  BEACH_WATER_X,
+  XMAS_GATE_X,
+  XMAS_GATE_Z,
+  MIX_GATE_X,
+  MIX_GATE_Z,
+  CITY_BASE_Y,
   SURF_GRIP,
   SURF_DRAG,
   SURF_WATER_SHALLOW,
@@ -76,6 +91,8 @@ export function createPhysicsSim() {
     const za = pa.z + (ta.x / rla) * laneOffset;
     const ya = world.sampleSurfaceHeight(xa, za);
     npcs.push({
+      loopSpl: world.highway,
+      loopId: -1,
       u,
       dir,
       laneOffset,
@@ -84,6 +101,49 @@ export function createPhysicsSim() {
       x, y, z,
       yaw: Math.atan2(xa - x, za - z),
       pitch: -Math.atan2(ya - y, Math.max(0.01, Math.hypot(xa - x, za - z))),
+      bodyRoll: 0,
+      wheelSpin: 0,
+      braking: false,
+      colorIdx,
+      radius: isOff ? 1.55 : 1.38,
+    });
+  }
+
+  // Spawn 28 live City NPC vehicles driving smoothly across Horizon Metropolis boulevards, bridges & expressway!
+  const cityNpcCount = 28;
+  for (let i = 0; i < cityNpcCount; i++) {
+    const loopId = i % world.cityLoops.length;
+    const spl = world.cityLoops[loopId];
+    const dir = (i % 2 === 0) ? 1 : -1;
+    const u = ((Math.floor(i / world.cityLoops.length) * 0.24) + loopId * 0.13 + 0.04) % 1;
+    const laneOffset = dir * 4.4;
+    const colorIdx = (i + 3) % NPC_COLORS.length;
+    const isOff = NPC_COLORS[colorIdx].model === 'glb_static';
+    const isExpressway = loopId === 3;
+    const baseSpeed = isExpressway ? (isOff ? 22 : 28) + (i % 4) * 3 : (isOff ? 12.5 : 15) + (i % 4) * 2.2;
+    const p = spl.getPointAt(u);
+    const t = spl.getTangentAt(u);
+    const rl = Math.hypot(-t.z, t.x) || 1;
+    const x = p.x + (-t.z / rl) * laneOffset;
+    const z = p.z + (t.x / rl) * laneOffset;
+    const y = world.sampleSurfaceHeight(x, z);
+    const uAhead = (u + (dir * 6.0) / spl.length + 1) % 1;
+    const pa = spl.getPointAt(uAhead);
+    const ta = spl.getTangentAt(uAhead);
+    const rla = Math.hypot(-ta.z, ta.x) || 1;
+    const xa = pa.x + (-ta.z / rla) * laneOffset;
+    const za = pa.z + (ta.x / rla) * laneOffset;
+    npcs.push({
+      loopSpl: spl,
+      loopId,
+      u,
+      dir,
+      laneOffset,
+      baseSpeed,
+      speed: baseSpeed,
+      x, y, z,
+      yaw: Math.atan2(xa - x, za - z),
+      pitch: 0,
       bodyRoll: 0,
       wheelSpin: 0,
       braking: false,
@@ -142,9 +202,72 @@ export function createPhysicsSim() {
   }
 
   const hitOut = { hit: false, pen: 0, nx: 0, nz: 0, mat: 0 };
+  let grandGateOpen = 0;
+  let jungleGateOpen = 0;
+  let dinoGateOpen = 0;
+  let beachGateOpen = 0;
+  let xmasGateOpen = 0;
+  let mixGateOpen = 0;
+
+  function stepGateState(plist, dt) {
+    let minGrand = Infinity, minJungle = Infinity, minDino = Infinity, minBeach = Infinity, minXmas = Infinity, minMix = Infinity;
+    for (let i = 0; i < plist.length; i++) {
+      const pp = plist[i];
+      const sp = VEHICLES[pp.carIdx] || VEHICLES[0];
+      if (sp.model === 'drone') continue;
+      const dg = Math.hypot(pp.x - GATE_X, pp.z - GATE_Z); if (dg < minGrand) minGrand = dg;
+      const dj = Math.hypot(pp.x - JUNGLE_GATE_X, pp.z - JUNGLE_GATE_Z); if (dj < minJungle) minJungle = dj;
+      const dd = Math.hypot(pp.x - DINO_GATE_X, pp.z - DINO_GATE_Z); if (dd < minDino) minDino = dd;
+      const db = Math.hypot(pp.x - BEACH_GATE_X, pp.z - BEACH_GATE_Z); if (db < minBeach) minBeach = db;
+      const dx = Math.hypot(pp.x - XMAS_GATE_X, pp.z - XMAS_GATE_Z); if (dx < minXmas) minXmas = dx;
+      const dm = Math.hypot(pp.x - MIX_GATE_X, pp.z - MIX_GATE_Z); if (dm < minMix) minMix = dm;
+    }
+    const want = (d, cur) => (d < 68 ? 1 : (d > 82 ? 0 : (cur > 0.45 ? 1 : 0)));
+    const k = 1 - Math.exp(-2.6 * Math.min(0.1, dt));
+    grandGateOpen += (want(minGrand, grandGateOpen) - grandGateOpen) * k;
+    jungleGateOpen += (want(minJungle, jungleGateOpen) - jungleGateOpen) * k;
+    dinoGateOpen += (want(minDino, dinoGateOpen) - dinoGateOpen) * k;
+    beachGateOpen += (want(minBeach, beachGateOpen) - beachGateOpen) * k;
+    xmasGateOpen += (want(minXmas, xmasGateOpen) - xmasGateOpen) * k;
+    mixGateOpen += (want(minMix, mixGateOpen) - mixGateOpen) * k;
+  }
+
+  function enforceGateDoors(p, prevX, radius, bounceVel) {
+    const gates = [
+      { doorX: GATE_X + 4.5, gZ: GATE_Z, halfZ: 11.2, thick: 1.5, open: grandGateOpen },
+      { doorX: JUNGLE_GATE_X + 4.5, gZ: JUNGLE_GATE_Z, halfZ: 11.2, thick: 1.5, open: jungleGateOpen },
+      { doorX: DINO_GATE_X + 4.5, gZ: DINO_GATE_Z, halfZ: 11.2, thick: 1.5, open: dinoGateOpen },
+      { doorX: BEACH_GATE_X + 4.5, gZ: BEACH_GATE_Z, halfZ: 11.2, thick: 1.5, open: beachGateOpen },
+      { doorX: XMAS_GATE_X + 4.5, gZ: XMAS_GATE_Z, halfZ: 11.2, thick: 1.5, open: xmasGateOpen },
+      { doorX: MIX_GATE_X + 4.5, gZ: MIX_GATE_Z, halfZ: 11.2, thick: 1.5, open: mixGateOpen },
+    ];
+    for (let g = 0; g < gates.length; g++) {
+      const gt = gates[g];
+      if (gt.open >= 0.78) continue;
+      if (Math.abs(p.z - gt.gZ) > gt.halfZ) continue;
+      const minGap = gt.thick + radius;
+      const crossed = (prevX - gt.doorX) * (p.x - gt.doorX) <= 0;
+      const inside = Math.abs(p.x - gt.doorX) < minGap;
+      if (crossed || inside) {
+        const side = prevX < gt.doorX ? -1 : (prevX > gt.doorX ? 1 : (p.x <= gt.doorX ? -1 : 1));
+        p.x = gt.doorX + side * minGap;
+        if (bounceVel && p.vx * side < 0) {
+          const impactSpeed = Math.abs(p.vx);
+          p.vx = -p.vx * 0.28;
+          p.vz *= 0.85;
+          if (impactSpeed > 1.0) {
+            recordCollision(p, clamp(impactSpeed / 18, 0.16, 1), 2 /* metal clang */, gt.doorX, p.y + 1.1, p.z);
+          }
+        } else if (!bounceVel && p.vx * side < 0) {
+          p.vx = 0;
+        }
+      }
+    }
+  }
 
   function stepPlayers(dt) {
     const plist = Array.from(players.values());
+    stepGateState(plist, dt);
     for (let i = 0; i < plist.length; i++) {
       const p = plist[i];
       const spec = VEHICLES[p.carIdx] || VEHICLES[0];
@@ -160,6 +283,98 @@ export function createPhysicsSim() {
       const fz = Math.cos(p.yaw);
       const rx = Math.cos(p.yaw);
       const rz = -Math.sin(p.yaw);
+
+      if (spec.model === 'human') {
+        // === PLAYABLE 3D HUMAN: JOYSTICK WALK / RUN / BEACH SWIM / BENCH & SOFA SIT ===
+        const jx = clamp(Number(inp.jx) || 0, -1, 1);
+        const jz = clamp(Number(inp.jz) || 0, -1, 1);
+        const joyMag = Math.hypot(jx, jz);
+        const onXmasBridge = Math.abs(p.z - XMAS_GATE_Z) < 12.5 && p.x >= BEACH_WATER_X - 10 && p.x <= XMAS_GATE_X;
+        const inBeachOcean = p.x >= BEACH_WATER_X + 6 && p.x < XMAS_GATE_X && !onXmasBridge;
+
+        // If seated, stand up immediately if user starts moving strongly
+        if (p.seated && (joyMag > 0.35 || gas > 0 || brake > 0)) {
+          p.seated = false;
+        }
+        if (p.seated) {
+          p.vx = 0; p.vz = 0; p.vy = 0; p.forwardSpeed = 0; p.kmh = 0;
+          p.gear = 'SIT'; p.rpmNorm = 0; p.inWater = false;
+          p.pitch = 0; p.roll = 0; p.bodyPitch = 0; p.bodyRoll = 0; p.suspHeave = 0;
+          p.wheelSpin = 0;
+          p.camMinY = p.y + 0.9;
+          p.braking = false;
+          continue;
+        }
+
+        let moveFwd = gas - brake;
+        let turnCmd = steerInput;
+        if (joyMag > 0.08) {
+          // Virtual joystick: left/right steers smoothly, up/down moves forward/back!
+          turnCmd = clamp(-jx * 1.25, -1, 1);
+          moveFwd = clamp(jz + (gas - brake), -1, 1);
+        }
+
+        const yawTarget = turnCmd * (inBeachOcean ? 2.15 : 2.65);
+        p.yawRate = damp(p.yawRate, yawTarget, 14.0, dt);
+        p.yaw = wrapAngle(p.yaw + p.yawRate * dt);
+        const hfx = Math.sin(p.yaw);
+        const hfz = Math.cos(p.yaw);
+
+        const maxSpd = inBeachOcean ? (drift ? 5.6 : 3.6) : Math.min(drift ? 11.2 : 6.0, limitMs);
+        const tgtFwd = moveFwd > 0.05 ? maxSpd * moveFwd : moveFwd < -0.05 ? Math.max(-3.6, moveFwd * 3.8) : 0;
+        const curFwd = p.vx * hfx + p.vz * hfz;
+        const nextFwd = damp(curFwd, tgtFwd, Math.abs(moveFwd) > 0.05 ? (inBeachOcean ? 6.5 : 15.0) : (inBeachOcean ? 4.5 : 16.0), dt);
+        p.vx = hfx * nextFwd;
+        p.vz = hfz * nextFwd;
+
+        const prevHx = p.x;
+        let nx = clamp(p.x + p.vx * dt, PLAYABLE_LIMIT_X_MIN + 2, PLAYABLE_LIMIT_X - 2);
+        let nz = clamp(p.z + p.vz * dt, -PLAYABLE_LIMIT_Z + 2, PLAYABLE_LIMIT_Z - 2);
+        if (colliders.query(nx, p.y, nz, 0.55, hitOut)) {
+          nx += hitOut.nx * hitOut.pen;
+          nz += hitOut.nz * hitOut.pen;
+        }
+        p.x = nx; p.z = nz;
+        enforceGateDoors(p, prevHx, 0.65, false);
+
+        const sf = world.sampleSurface(p.x, p.z);
+        if (inBeachOcean) {
+          // Smooth chest-deep swimming float in Sunset Pyramid Beach ocean!
+          const swimWaterY = CITY_BASE_Y - 0.65;
+          p.y = damp(p.y, swimWaterY, 8.0, dt);
+          p.inWater = true;
+        } else {
+          const hE = world.sampleMeshHeight(p.x + 0.35, p.z);
+          const hW = world.sampleMeshHeight(p.x - 0.35, p.z);
+          const hN = world.sampleMeshHeight(p.x, p.z + 0.35);
+          const hS = world.sampleMeshHeight(p.x, p.z - 0.35);
+          const rawGround = p.x > 1090 ? sf.y : Math.max(sf.y, hE, hW, hN, hS);
+          const atBeachSurf = sf.surf === SURF_WATER_SHALLOW && p.x >= BEACH_WATER_X && p.x < XMAS_GATE_X && !onXmasBridge;
+          p.y = atBeachSurf ? Math.max(rawGround, CITY_BASE_Y - 0.65) : rawGround + 0.04;
+          p.inWater = atBeachSurf;
+        }
+        p.vy = 0;
+
+        const spdAbs = Math.abs(nextFwd);
+        p.forwardSpeed = nextFwd;
+        p.kmh = Math.round(spdAbs * 3.6);
+        p.rpmNorm = clamp(spdAbs / 11.0, 0, 1);
+        p.gear = p.inWater ? 'SWIM' : (spdAbs < 0.35 ? 'IDLE' : (drift && spdAbs > 6.5 ? 'RUN' : 'WALK'));
+        p.surf = sf.surf;
+        p.zoneCode = sf.zone;
+        p.onRoad = sf.onRoad;
+        p.airborne = false;
+        p.drifting = false;
+        p.kickingDust = false;
+        p.inSnow = sf.surf === SURF_SNOW;
+        // Tilt forward gently while swimming for realistic horizontal stroke!
+        p.pitch = damp(p.pitch, p.inWater ? 1.05 : 0, 8.0, dt);
+        p.roll = 0; p.bodyPitch = 0; p.bodyRoll = 0; p.suspHeave = 0;
+        p.wheelSpin += (p.inWater ? (Math.max(1.2, spdAbs) * 2.1) : nextFwd * 1.45) * dt;
+        p.camMinY = (p.inWater ? CITY_BASE_Y + 0.6 : p.y + 0.85);
+        p.braking = false;
+        continue;
+      }
 
       if (spec.model === 'drone') {
         // === FPV / CAMERA QUADCOPTER FLIGHT PHYSICS ===
@@ -195,7 +410,7 @@ export function createPhysicsSim() {
         const climbMax = Math.min(34, 14 + droneMax * 0.25);
         p.vy = damp(p.vy, clamp(vClimbIn, -1, 1) * climbMax, 6.2, dt);
 
-        p.x = clamp(p.x + p.vx * dt, -PLAYABLE_LIMIT_X + 10, PLAYABLE_LIMIT_X - 10);
+        p.x = clamp(p.x + p.vx * dt, PLAYABLE_LIMIT_X_MIN + 10, PLAYABLE_LIMIT_X - 10);
         p.z = clamp(p.z + p.vz * dt, -PLAYABLE_LIMIT_Z + 10, PLAYABLE_LIMIT_Z - 10);
         p.y += p.vy * dt;
 
@@ -418,8 +633,8 @@ export function createPhysicsSim() {
             const limTaper = clamp((maxFwdSpeed - vFwd) / 3.5, 0, 1);
             const torqueMul = engineTorqueFactor(targetRpm, spec.soundType);
             const gearMul = ratios[p.gearIdx] / ratios[0];
-            const rawForce = spec.maxAccelForce * (0.50 + 0.56 * gearMul) * torqueMul * gas * limTaper;
-            driveForce += Math.min(rawForce, maxTireForce * (spec.drive === 'AWD' ? 0.98 : 0.78));
+            const rawForce = spec.maxAccelForce * (0.90 + 0.50 * gearMul) * torqueMul * gas * limTaper;
+            driveForce += Math.min(rawForce, maxTireForce * (spec.drive === 'AWD' ? 0.98 : 0.84));
           }
           if (vFwd > maxFwdSpeed + 0.4) {
             driveForce -= Math.min(spec.brakeForce * 0.45, (vFwd - maxFwdSpeed) * spec.mass * 2.4);
@@ -436,13 +651,15 @@ export function createPhysicsSim() {
         driveForce -= Math.sign(vFwd) * maxTireForce * 0.28;
       }
 
-      // Slope gravity along forward direction (makes climbing mountains feel REAL!)
-      const slopeF = world.sampleSurfaceHeight(p.x + fx * 1.4, p.z + fz * 1.4);
-      const slopeB = world.sampleSurfaceHeight(p.x - fx * 1.4, p.z - fz * 1.4);
-      const slopeL = world.sampleSurfaceHeight(p.x + rx * 0.9, p.z + rz * 0.9);
-      const slopeR = world.sampleSurfaceHeight(p.x - rx * 0.9, p.z - rz * 0.9);
-      const terrainPitch = -Math.atan2(slopeF - slopeB, 2.8);
-      const terrainRoll = Math.atan2(slopeL - slopeR, 1.8);
+      // Slope gravity along forward direction sampled at actual wheelbase/track footprint!
+      const wbHalf = (spec.wheelbase || 2.8) * 0.48;
+      const trHalf = (spec.width || 1.9) * 0.45;
+      const slopeF = world.sampleSurfaceHeight(p.x + fx * wbHalf, p.z + fz * wbHalf);
+      const slopeB = world.sampleSurfaceHeight(p.x - fx * wbHalf, p.z - fz * wbHalf);
+      const slopeL = world.sampleSurfaceHeight(p.x + rx * trHalf, p.z + rz * trHalf);
+      const slopeR = world.sampleSurfaceHeight(p.x - rx * trHalf, p.z - rz * trHalf);
+      const terrainPitch = clamp(-Math.atan2(slopeF - slopeB, wbHalf * 2), -0.44, 0.44);
+      const terrainRoll = clamp(Math.atan2(slopeL - slopeR, trHalf * 2), -0.28, 0.28);
       const slopeGravity = -Math.sin(terrainPitch) * spec.mass * 9.81 * (p.airborne ? 0 : 0.72);
 
       // Physically realistic aero drag + constant/light-speed tire rolling resistance (not runaway linear drag!)
@@ -496,16 +713,20 @@ export function createPhysicsSim() {
 
       p.vx = nfx * newVFwd + nrx * newVLat;
       p.vz = nfz * newVFwd + nrz * newVLat;
+      const prevCarX = p.x;
       p.x += p.vx * dt;
       p.z += p.vz * dt;
 
-      // Far soft outer mountain rim boundary (huge 2x open world freedom!)
-      if (Math.abs(p.x) > PLAYABLE_LIMIT_X) {
-        p.x = Math.sign(p.x) * PLAYABLE_LIMIT_X;
-        if (p.vx * Math.sign(p.x) > 0) p.vx *= -0.35;
+      // Outer Jaali perimeter boundary (Alpine Valley + Horizon City — 4480m x 2160m!)
+      if (p.x < PLAYABLE_LIMIT_X_MIN + 1.5) {
+        p.x = PLAYABLE_LIMIT_X_MIN + 1.5;
+        if (p.vx < 0) p.vx *= -0.35;
+      } else if (p.x > PLAYABLE_LIMIT_X - 1.5) {
+        p.x = PLAYABLE_LIMIT_X - 1.5;
+        if (p.vx > 0) p.vx *= -0.35;
       }
-      if (Math.abs(p.z) > PLAYABLE_LIMIT_Z) {
-        p.z = Math.sign(p.z) * PLAYABLE_LIMIT_Z;
+      if (Math.abs(p.z) > PLAYABLE_LIMIT_Z - 1.5) {
+        p.z = Math.sign(p.z) * (PLAYABLE_LIMIT_Z - 1.5);
         if (p.vz * Math.sign(p.z) > 0) p.vz *= -0.35;
       }
 
@@ -558,6 +779,9 @@ export function createPhysicsSim() {
         }
       }
 
+      // Solid door collision on Grand City Gate & Giant Jungle Gate!
+      enforceGateDoors(p, prevCarX, carRadius, true);
+
       // === NPC VEHICLE SOLID COLLISION (with bounce + impulse!) ===
       for (let k = 0; k < npcs.length; k++) {
         const npc = npcs[k];
@@ -592,9 +816,21 @@ export function createPhysicsSim() {
 
       // === VERTICAL SUSPENSION, GRAVITY, JUMPS & WATER CHECK ===
       const nextSurf = world.sampleSurface(p.x, p.z);
-      const groundY = nextSurf.y;
-      const inDeepWater = groundY < -0.95 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z);
-      const inShallowWater = groundY >= -0.95 && groundY < -0.05 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z);
+      const rawGroundY = nextSurf.y;
+      const inDeepWater = rawGroundY < -0.95 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z);
+      const inShallowWater = rawGroundY >= -0.95 && rawGroundY < -0.05 && !world.isOnBridgeSpan(p.x, p.z) && !world.isOnPierDeck(p.x, p.z);
+
+      // 4-corner wheel footprint lift so cars never clip half under mountain slopes or concave crests!
+      const wFL = world.sampleSurfaceHeight(p.x + nfx * wbHalf + nrx * trHalf, p.z + nfz * wbHalf + nrz * trHalf);
+      const wFR = world.sampleSurfaceHeight(p.x + nfx * wbHalf - nrx * trHalf, p.z + nfz * wbHalf - nrz * trHalf);
+      const wRL = world.sampleSurfaceHeight(p.x - nfx * wbHalf + nrx * trHalf, p.z - nfz * wbHalf + nrz * trHalf);
+      const wRR = world.sampleSurfaceHeight(p.x - nfx * wbHalf - nrx * trHalf, p.z - nfz * wbHalf - nrz * trHalf);
+      const wheelAvg = (wFL + wFR + wRL + wRR) * 0.25;
+      const wheelMax = Math.max(wFL, wFR, wRL, wRR);
+      const slopeSteepLift = Math.abs(slopeF - slopeB) > 0.35 ? 0.14 : 0.0;
+      const groundY = (inDeepWater || inShallowWater)
+        ? rawGroundY
+        : Math.max(rawGroundY, wheelAvg) + (spec.rideClearance || 0.06) + slopeSteepLift + Math.min(0.22, Math.max(0, wheelMax - Math.max(rawGroundY, wheelAvg)) * 0.24);
 
       if (inDeepWater) {
         p.inWater = true;
@@ -619,7 +855,7 @@ export function createPhysicsSim() {
       } else {
         p.inWater = false;
         p.waterTimer = 0;
-        if (p.y > groundY + 0.14 || p.vy > 0.5) {
+        if (p.y > groundY + 0.24 || p.vy > 1.2) {
           // Real gravity airborne flight!
           p.airborne = true;
           p.vy -= 18.5 * dt; // punchy arcade-sim gravity for crisp jumps
@@ -639,7 +875,7 @@ export function createPhysicsSim() {
           const prevGround = p.y;
           p.y = groundY;
           const upVel = (groundY - prevGround) / Math.max(dt, 0.001);
-          p.vy = upVel > 3.2 && totalSpeed > 18 ? Math.min(upVel * 0.85, 8.5) : 0;
+          p.vy = upVel > 3.6 && totalSpeed > 20 ? Math.min(upVel * 0.80, 8.5) : 0;
           p.airborne = false;
         }
       }
@@ -647,7 +883,7 @@ export function createPhysicsSim() {
       // Spring-damper chassis heave
       const springForce = -spec.suspStiff * p.suspHeave - spec.suspDamp * p.suspVel;
       p.suspVel += springForce * dt;
-      p.suspHeave = clamp(p.suspHeave + p.suspVel * dt, -spec.suspTravel, spec.suspTravel * 0.5);
+      p.suspHeave = clamp(p.suspHeave + p.suspVel * dt, -spec.suspTravel * 0.55, spec.suspTravel * 0.5);
 
       // Weight transfer body pitch & roll + impact jolt decay
       p.joltPitch = damp(p.joltPitch, 0, 10, dt);
@@ -661,8 +897,8 @@ export function createPhysicsSim() {
       ) + p.joltRoll;
       p.bodyPitch = damp(p.bodyPitch, targetBodyPitch, 10, dt);
       p.bodyRoll = damp(p.bodyRoll, targetBodyRoll, 10, dt);
-      p.pitch = damp(p.pitch, p.airborne ? clamp(p.vy * 0.025, -0.22, 0.22) : terrainPitch, 11, dt);
-      p.roll = damp(p.roll, p.airborne ? 0 : terrainRoll, 11, dt);
+      p.pitch = damp(p.pitch, p.airborne ? clamp(p.vy * 0.025, -0.22, 0.22) : terrainPitch, 18, dt);
+      p.roll = damp(p.roll, p.airborne ? 0 : terrainRoll, 18, dt);
 
       // Wheel rotation, slip, smoke, snow spray, dust, water splash
       const wRad = spec.wheelRadius || 0.34;
@@ -724,12 +960,13 @@ export function createPhysicsSim() {
 
   function stepNpcs(dt) {
     const plist = Array.from(players.values());
-    const L = world.roadLength;
     for (let i = 0; i < npcs.length; i++) {
       const n = npcs[i];
+      const spl = n.loopSpl || world.highway;
+      const L = spl.length;
       let targetSpeed = n.baseSpeed;
       for (let j = 0; j < npcs.length; j++) {
-        if (i === j || npcs[j].dir !== n.dir) continue;
+        if (i === j || npcs[j].loopId !== n.loopId || npcs[j].dir !== n.dir) continue;
         let du = (npcs[j].u - n.u) * n.dir;
         if (du < 0) du += 1;
         const dist = du * L;
@@ -751,16 +988,16 @@ export function createPhysicsSim() {
       n.braking = targetSpeed < n.speed - 0.8 || targetSpeed < 1.5;
       n.speed = lerp(n.speed, targetSpeed, Math.min(1, dt * (targetSpeed < n.speed ? 10 : 4.5)));
       n.u = (n.u + (n.dir * n.speed * dt) / L + 1) % 1;
-      const pt = world.highway.getPointAt(n.u);
-      const tn = world.highway.getTangentAt(n.u);
+      const pt = spl.getPointAt(n.u);
+      const tn = spl.getTangentAt(n.u);
       const rl = Math.hypot(-tn.z, tn.x) || 1;
       n.x = pt.x + (-tn.z / rl) * n.laneOffset;
       n.z = pt.z + (tn.x / rl) * n.laneOffset;
       n.y = world.sampleSurfaceHeight(n.x, n.z);
 
       const uAhead = (n.u + (n.dir * 5.0) / L + 1) % 1;
-      const pa = world.highway.getPointAt(uAhead);
-      const ta = world.highway.getTangentAt(uAhead);
+      const pa = spl.getPointAt(uAhead);
+      const ta = spl.getTangentAt(uAhead);
       const rla = Math.hypot(-ta.z, ta.x) || 1;
       const xa = pa.x + (-ta.z / rla) * n.laneOffset;
       const za = pa.z + (ta.x / rla) * n.laneOffset;
@@ -823,7 +1060,8 @@ export function createPhysicsSim() {
         lastLandYaw: Math.PI * 0.5,
         speedLimitKmh: 400,
         pendingCol: null,
-        input: { left: false, right: false, gas: false, brake: false, drift: false, up: false, down: false, seq: 0 },
+        seated: false,
+        input: { left: false, right: false, gas: false, brake: false, drift: false, up: false, down: false, jx: 0, jz: 0, seq: 0 },
       };
       players.set(id, p);
       return p;
@@ -841,13 +1079,26 @@ export function createPhysicsSim() {
       p.input.drift = !!inp.drift;
       p.input.up = !!inp.up;
       p.input.down = !!inp.down;
+      p.input.jx = Number.isFinite(inp.jx) ? clamp(inp.jx, -1, 1) : 0;
+      p.input.jz = Number.isFinite(inp.jz) ? clamp(inp.jz, -1, 1) : 0;
       if (Number.isFinite(inp.seq)) p.input.seq = Math.floor(inp.seq);
     },
     handlePlayerAction(id, act) {
       const p = players.get(id);
       if (!p || !act || typeof act !== 'object') return;
       const isWater = (m) => m === 'boat' || m === 'ship';
+      if (act.a === 'sit' && Number.isFinite(act.x) && Number.isFinite(act.z)) {
+        p.x = act.x; p.z = act.z;
+        p.y = Number.isFinite(act.y) ? act.y : (CITY_BASE_Y + 0.1);
+        if (Number.isFinite(act.yaw)) p.yaw = act.yaw;
+        p.vx = 0; p.vz = 0; p.vy = 0; p.seated = true; p.gear = 'SIT';
+        return;
+      } else if (act.a === 'stand') {
+        p.seated = false;
+        return;
+      }
       if (act.a === 'reset') {
+        p.seated = false;
         const spec = VEHICLES[p.carIdx] || VEHICLES[0];
         if (isWater(spec.model)) {
           p.x = spec.spawnX ?? 82; p.z = spec.spawnZ ?? 34; p.y = 0.04;
@@ -860,8 +1111,9 @@ export function createPhysicsSim() {
       } else if (act.a === 'speedLimit' && Number.isFinite(act.kmh)) {
         p.speedLimitKmh = clamp(Math.round(act.kmh), 40, 400);
       } else if (act.a === 'teleport' && Number.isFinite(act.x) && Number.isFinite(act.z)) {
+        p.seated = false;
         const spec = VEHICLES[p.carIdx] || VEHICLES[0];
-        p.x = clamp(act.x, -PLAYABLE_LIMIT_X + 20, PLAYABLE_LIMIT_X - 20);
+        p.x = clamp(act.x, PLAYABLE_LIMIT_X_MIN + 20, PLAYABLE_LIMIT_X - 20);
         p.z = clamp(act.z, -PLAYABLE_LIMIT_Z + 20, PLAYABLE_LIMIT_Z - 20);
         if (spec.model === 'drone') {
           p.y = Math.max(0, world.sampleSurfaceHeight(p.x, p.z)) + 18;
@@ -873,6 +1125,7 @@ export function createPhysicsSim() {
         p.vx = 0; p.vz = 0; p.vy = 0;
         if (Number.isFinite(act.yaw)) p.yaw = act.yaw;
       } else if (act.a === 'car') {
+        p.seated = false;
         const oldSpec = VEHICLES[p.carIdx] || VEHICLES[0];
         const nextIdx = Number.isInteger(act.idx)
           ? ((act.idx % VEHICLES.length) + VEHICLES.length) % VEHICLES.length
@@ -948,10 +1201,12 @@ export function createPhysicsSim() {
       return {
         t: 's',
         ts,
+        g: [+grandGateOpen.toFixed(3), +jungleGateOpen.toFixed(3), +dinoGateOpen.toFixed(3), +beachGateOpen.toFixed(3), +xmasGateOpen.toFixed(3), +mixGateOpen.toFixed(3)],
         players: ps,
         npcs: npcs.map((n) => [n.x, n.y, n.z, n.pitch, n.yaw, n.braking ? 1 : 0, n.wheelSpin, n.bodyRoll, n.colorIdx]),
       };
     },
+    getGateState: () => ({ grandOpen: +grandGateOpen.toFixed(3), jungleOpen: +jungleGateOpen.toFixed(3), dinoOpen: +dinoGateOpen.toFixed(3), beachOpen: +beachGateOpen.toFixed(3), xmasOpen: +xmasGateOpen.toFixed(3), mixOpen: +mixGateOpen.toFixed(3) }),
     getNpcCount: () => npcs.length,
   };
 }

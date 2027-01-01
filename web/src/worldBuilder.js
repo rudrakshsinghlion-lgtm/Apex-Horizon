@@ -1,6 +1,7 @@
 import { THREE } from '../assets/vendor.js';
 import {
   WORLD_HALF_SIZE,
+  TERRAIN_SEGS,
   ROAD_HALF_WIDTH,
   TRAIL_HALF_WIDTH,
   NORTH_BRIDGE_Z,
@@ -18,6 +19,7 @@ import {
   CAMP_POS,
   OFFROAD_POS,
   SUMMIT_POS,
+  EASTPEAK_POS,
   WINDMILL_POS,
   LIGHTHOUSE_POS,
   FORD_Z,
@@ -41,16 +43,18 @@ export function buildWorld(scene, tex, sky, world, colliders) {
   const propCrateAnchors = [];
   let campfireAnchor = null;
 
-  // === 1. ULTRA-REALISTIC MULTI-BIOME TERRAIN (3040x3040m, 224x224, Poly Haven PBR Grass/Cliff/Snow-03/Snow-02!) ===
-  const terrainGeo = new THREE.PlaneGeometry(WORLD_HALF_SIZE * 2, WORLD_HALF_SIZE * 2, 224, 224);
+  // === 1. ULTRA-REALISTIC MULTI-BIOME TERRAIN (3040x3040m, exact TERRAIN_SEGS matching physics terrainGrid!) ===
+  const terrainGeo = new THREE.PlaneGeometry(WORLD_HALF_SIZE * 2, WORLD_HALF_SIZE * 2, TERRAIN_SEGS, TERRAIN_SEGS);
   terrainGeo.rotateX(-Math.PI * 0.5);
   const posAttr = terrainGeo.attributes.position;
   const biomeAttr = new Float32Array(posAttr.count * 4);
+  const useGrid = world.terrainGrid && world.terrainGrid.length === posAttr.count;
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
-    const y = world.getTerrainHeight(x, z);
+    let y = useGrid ? world.terrainGrid[i] : world.getTerrainHeight(x, z);
+    if (!useGrid && x > 1122) y -= 0.28;
     posAttr.setY(i, y);
 
     const rx = riverCenterX(z);
@@ -174,8 +178,8 @@ export function buildWorld(scene, tex, sky, world, colliders) {
 
         vec3 meadow = mix(grassBaseA, grassBaseB, smoothstep(0.26, 0.74, macro) * 0.62);
         meadow = mix(meadow, grassMid, 0.26);
-        meadow *= mix(vec3(0.32, 0.66, 0.20), vec3(0.62, 0.80, 0.28), macro);
-        meadow *= (0.78 + 0.46 * micro) * turfRelief;
+        meadow *= mix(vec3(0.42, 0.74, 0.26), vec3(0.68, 0.86, 0.34), macro);
+        meadow *= (0.86 + 0.38 * micro) * turfRelief;
         // Subtle sunlit wildflower meadow tint pockets
         float flowerPatch = smoothstep(0.76, 0.92, tNoise(wp * 0.08 + vec2(11.3, 4.1)));
         meadow = mix(meadow, meadow * vec3(1.18, 1.06, 0.76), flowerPatch * 0.24 * (1.0 - smoothstep(14.0, 26.0, h)));
@@ -184,34 +188,42 @@ export function buildWorld(scene, tex, sky, world, colliders) {
 
         // Rich pine forest floor under elevation canopy
         if (vBiome.x > 0.01) {
-          vec3 forest = texture2D(uForestMap, wp * 0.21).rgb * vec3(0.42, 0.35, 0.21) * (0.74 + 0.52 * micro);
-          col = mix(col, forest, clamp(vBiome.x, 0.0, 1.0) * 0.70);
+          vec3 forest = texture2D(uForestMap, wp * 0.21).rgb * vec3(0.48, 0.46, 0.28) * (0.84 + 0.38 * micro);
+          col = mix(col, forest, clamp(vBiome.x, 0.0, 1.0) * 0.68);
         }
 
         // Sand / gravel riverbanks & wet dark shoreline
         if (vBiome.z > 0.01) {
-          vec3 gravel = texture2D(uGravelMap, wp * 0.24).rgb * vec3(0.58, 0.56, 0.51);
-          vec3 sand = texture2D(uSandMap, wp * 0.18).rgb * vec3(0.58, 0.51, 0.40);
+          vec3 gravel = texture2D(uGravelMap, wp * 0.24).rgb * vec3(0.64, 0.62, 0.56);
+          vec3 sand = texture2D(uSandMap, wp * 0.18).rgb * vec3(0.64, 0.57, 0.46);
           vec3 bankTex = mix(sand, gravel, smoothstep(-0.5, 1.5, h));
           float wetMask = 1.0 - smoothstep(-0.15, 1.0, h);
-          bankTex *= mix(1.0, 0.38, wetMask);
+          bankTex *= mix(1.0, 0.62, wetMask);
           col = mix(col, bankTex, clamp(vBiome.z, 0.0, 1.0));
         }
 
-        // Ultra-realistic jagged alpine granite cliff rock (zero artificial sine stripes!)
-        float rockMask = max(clamp(vBiome.y, 0.0, 1.0) * 0.90, smoothstep(0.13, 0.36, slope));
+        // Ultra-realistic jagged alpine granite cliff rock + stratified bands & talus scree
+        float rockMask = max(clamp(vBiome.y, 0.0, 1.0) * 0.94, smoothstep(0.11, 0.34, slope));
         if (rockMask > 0.01) {
-          vec3 rFace = sampleTriplanar(uRockMap, vTerrainWP, vTerrainWN, 0.042);
-          vec3 rCliff = sampleTriplanar(uCliffMap, vTerrainWP, vTerrainWN, 0.016);
-          vec3 rock = mix(rFace, rCliff, smoothstep(0.18, 0.50, slope));
-          // Organic multi-scale granite mottling & fractured crevices
-          float rockVar = 0.78 + 0.28 * tNoise(wp * 0.022 + vec2(3.1, 7.4)) + 0.14 * tNoise(vec2(h * 0.06, wp.x * 0.012 + wp.y * 0.012));
-          float creviceAO = 0.58 + 0.42 * smoothstep(0.12, 0.78, rCliff.r * 1.45);
-          // Shift warm tan cliff albedo slightly toward crisp cool alpine granite slate
+          vec3 rFace = sampleTriplanar(uRockMap, vTerrainWP, vTerrainWN, 0.048);
+          vec3 rCliff = sampleTriplanar(uCliffMap, vTerrainWP, vTerrainWN, 0.017);
+          vec3 rock = mix(rFace, rCliff, smoothstep(0.16, 0.48, slope));
+          // Natural fractured geological strata + alpine lichen & talus scree pockets
+          float strataWarp = tNoise(wp * 0.014) * 14.0 + tNoise(wp * 0.055) * 4.0;
+          float strata = 0.84 + 0.22 * tNoise(vec2((h + strataWarp) * 0.19, wp.x * 0.008 - wp.y * 0.006));
+          float scree = (1.0 - smoothstep(0.28, 0.46, slope)) * smoothstep(14.0, 34.0, h) * smoothstep(0.35, 0.72, tNoise(wp * 0.06));
+          vec3 screeTex = texture2D(uGravelMap, wp * 0.16).rgb * vec3(0.58, 0.56, 0.54);
+          rock = mix(rock, screeTex, scree * 0.42);
+          float creviceAO = 0.58 + 0.42 * smoothstep(0.10, 0.76, rCliff.r * 1.5);
           float rLum = dot(rock, vec3(0.299, 0.587, 0.114));
-          rock = mix(vec3(rLum * 0.98, rLum * 1.0, rLum * 1.06), rock, 0.42);
-          vec3 rockTint = mix(vec3(0.68, 0.70, 0.74), vec3(0.42, 0.45, 0.50), smoothstep(0.20, 0.62, slope));
-          rock *= rockVar * creviceAO * rockTint * (0.85 + 0.30 * micro);
+          rock = mix(vec3(rLum * 0.95, rLum * 0.99, rLum * 1.08), rock, 0.44);
+          vec3 rockTint = mix(vec3(0.76, 0.77, 0.80), vec3(0.42, 0.46, 0.54), smoothstep(0.18, 0.58, slope));
+          // Sunlit warm ridge highlight vs crisp alpine shadow side
+          float ridgeLit = 0.80 + 0.34 * clamp(dot(vTerrainWN, normalize(uSunDir)), 0.0, 1.0);
+          rock *= strata * creviceAO * rockTint * ridgeLit * (0.86 + 0.28 * micro);
+          // Alpine tundra moss on gentler mountain shoulders
+          float moss = (1.0 - smoothstep(0.08, 0.22, slope)) * (1.0 - smoothstep(26.0, 44.0, h)) * 0.32;
+          rock = mix(rock, vec3(0.24, 0.34, 0.18), moss);
           col = mix(col, rock, rockMask);
         }
 
@@ -219,34 +231,33 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         //  1) Patchy snow-over-granite (snow_03) across snowline transition (h ~ 32..56m)
         //  2) Deep sculpted wind-swept glacier snow (snow_02) on ledges, gullies & high summits!
         float driftNoise = tNoise(wp * 0.032) * 0.65 + tNoise(wp * 0.09) * 0.35;
-        float snowSlopeHold = 1.0 - smoothstep(0.18, 0.46, slope + (driftNoise - 0.5) * 0.18);
+        float snowSlopeHold = 1.0 - smoothstep(0.17, 0.44, slope + (driftNoise - 0.5) * 0.18);
         float snowMask = clamp(vBiome.w, 0.0, 1.0) * snowSlopeHold;
         if (snowMask > 0.01) {
-          float deepSnow = smoothstep(48.0, 92.0, h + (driftNoise - 0.5) * 16.0);
+          float deepSnow = smoothstep(46.0, 88.0, h + (driftNoise - 0.5) * 16.0);
           vec3 s3Diff = texture2D(uSnow3Map, wp * 0.058).rgb;
           vec3 s2Diff = texture2D(uSnow2Map, wp * 0.068).rgb;
           vec3 sDiff = mix(s3Diff, s2Diff, deepSnow);
           vec3 s3Nor = texture2D(uSnow3Nor, wp * 0.072).xyz * 2.0 - 1.0;
           vec3 s2Nor = texture2D(uSnow2Nor, wp * 0.088).xyz * 2.0 - 1.0;
           vec3 sNor = mix(s3Nor, s2Nor, deepSnow);
-          vec3 sWorldN = normalize(vTerrainWN + vec3(sNor.x * 0.68, 0.0, sNor.y * 0.68));
+          vec3 sWorldN = normalize(vTerrainWN + vec3(sNor.x * 0.72, 0.0, sNor.y * 0.72));
           vec3 L = normalize(uSunDir);
           float sNdotL = clamp(dot(sWorldN, L), 0.0, 1.0);
-          // Cool glacier-blue subsurface scattering in shadowed snow drifts vs crisp warm-white crests
-          vec3 snowLit = mix(vec3(0.46, 0.64, 0.90), vec3(0.98, 0.99, 1.0), sNdotL * 0.82 + 0.18);
+          // Rich glacier-blue subsurface scattering in shadow vs crisp warm-gold sunlit crests
+          vec3 snowLit = mix(vec3(0.38, 0.58, 0.88), vec3(1.0, 0.99, 0.96), sNdotL * 0.86 + 0.14);
           vec3 snowCol = sDiff * snowLit;
-          if (uIsNight > 0.5) snowCol *= vec3(0.48, 0.64, 0.92);
+          if (uIsNight > 0.5) snowCol *= vec3(0.46, 0.62, 0.92);
           vec3 V = normalize(cameraPosition - vTerrainWP);
           vec3 H = normalize(L + V);
-          // Subtle frost micro-glint sparkle close to sun angle
           float sparkleHash = tHash(floor(wp * 11.5));
-          float sparkle = step(0.984, sparkleHash) * pow(max(0.0, dot(sWorldN, H)), 22.0) * (1.0 - uIsNight) * 0.95;
+          float sparkle = step(0.982, sparkleHash) * pow(max(0.0, dot(sWorldN, H)), 20.0) * (1.0 - uIsNight) * 1.05;
           snowCol += uSunColor * sparkle * smoothstep(32000.0, 120.0, dist2);
-          col = mix(col, snowCol, smoothstep(0.06, 0.64, snowMask));
+          col = mix(col, snowCol, smoothstep(0.06, 0.62, snowMask));
         }
 
-        // Subtle valley depth AO
-        col *= 0.84 + 0.16 * smoothstep(-4.0, 22.0, h);
+        // Subtle valley depth AO (kept bright so valley hollows never look black!)
+        col *= 0.92 + 0.08 * smoothstep(-4.0, 22.0, h);
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float wetShore = 1.0 - smoothstep(-0.15, 0.95, vTerrainWP.y);
@@ -377,27 +388,36 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         float fresnel = 0.06 + 0.94 * pow(1.0 - NoV, 4.0);
 
         vec3 R = reflect(-V, N);
-        float rUp = clamp(R.y, 0.0, 1.0);
-        vec3 horizonTint = mix(uFogColor, vec3(0.32, 0.58, 0.72), 0.42);
-        vec3 skyRefl = mix(horizonTint * 0.80, mix(vec3(0.10, 0.38, 0.64), uSunColor * 0.55, 0.14), pow(rUp, 0.52));
+        float rUp = clamp(R.y, 0.02, 1.0);
+        vec3 horizonTint = mix(uFogColor, vec3(0.36, 0.64, 0.80), 0.45);
+        vec3 skyRefl = mix(horizonTint * 0.86, mix(vec3(0.08, 0.36, 0.66), uSunColor * 0.58, 0.16), pow(rUp, 0.48));
         if (uIsNight > 0.5) {
-          skyRefl = mix(vec3(0.035, 0.075, 0.16), vec3(0.01, 0.025, 0.07), pow(rUp, 0.7));
+          skyRefl = mix(vec3(0.04, 0.085, 0.18), vec3(0.012, 0.028, 0.075), pow(rUp, 0.68));
         }
+        // Reflected drifting clouds & alpine ridges across the river/lake
+        vec2 cUv = R.xz / (rUp + 0.24) * 1.1 + vec2(uTime * 0.011, uTime * 0.005);
+        float cl = smoothstep(0.46, 0.80, wNoise(cUv) * 0.65 + wNoise(cUv * 2.1 + 3.7) * 0.35);
+        vec3 cloudCol = mix(vec3(0.96, 0.93, 0.88) * 0.85 + uSunColor * 0.22, vec3(0.12, 0.17, 0.28), uIsNight);
+        skyRefl = mix(skyRefl, cloudCol, cl * (uIsNight > 0.5 ? 0.24 : 0.46));
 
-        float absT = 1.0 - exp(-depth * 0.45);
+        float absT = 1.0 - exp(-depth * 0.46);
         vec3 waterBody = mix(uShallowColor, uDeepColor, absT);
-        float nightSpecAtt = mix(1.0, 0.34, uIsNight);
-        float specTight = min(1.5, pow(max(0.0, dot(N, H)), 190.0) * 1.25) * nightSpecAtt;
-        float specBroad = pow(max(0.0, dot(N, H)), 24.0) * 0.16 * mix(1.0, 0.42, uIsNight);
-        vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.56, 0.0, 0.72));
+        // Subtle animated underwater caustics in shallow water
+        float caust = pow(wNoise(wp.xz * 0.28 + N.xz * 1.8 + vec2(uTime * 0.24, -uTime * 0.19)), 3.0);
+        waterBody += vec3(0.24, 0.52, 0.50) * caust * (1.0 - absT * 0.72) * 0.48 * (1.0 - uIsNight * 0.78);
+
+        float nightSpecAtt = mix(1.0, 0.38, uIsNight);
+        float specTight = min(2.2, pow(max(0.0, dot(N, H)), 230.0) * 1.75) * nightSpecAtt;
+        float specBroad = pow(max(0.0, dot(N, H)), 28.0) * 0.20 * mix(1.0, 0.45, uIsNight);
+        vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.72, 0.12, 0.84));
         col += uSunColor * (specTight + specBroad);
 
         float foamN = wNoise(wp.xz * 0.34 + vec2(0.0, -uTime * 0.52));
-        float shoreFoam = (1.0 - smoothstep(0.0, 0.65, depth)) * smoothstep(0.50, 0.86, foamN);
-        float fordRipple = fordBlend * (1.0 - smoothstep(0.0, 0.5, depth)) * smoothstep(0.42, 0.75, foamN) * 0.45;
-        col = mix(col, vec3(0.86, 0.91, 0.94) * (1.0 - uIsNight * 0.65), clamp(shoreFoam * 0.45 + fordRipple, 0.0, 0.52));
+        float shoreFoam = (1.0 - smoothstep(0.0, 0.72, depth)) * smoothstep(0.46, 0.84, foamN);
+        float fordRipple = fordBlend * (1.0 - smoothstep(0.0, 0.5, depth)) * smoothstep(0.42, 0.75, foamN) * 0.48;
+        col = mix(col, vec3(0.90, 0.94, 0.97) * (1.0 - uIsNight * 0.65), clamp(shoreFoam * 0.52 + fordRipple, 0.0, 0.58));
 
-        float alpha = clamp(smoothstep(0.0, 0.75, depth) * 0.93 + fresnel * 0.15, 0.0, 0.96);
+        float alpha = clamp(smoothstep(0.0, 0.72, depth) * 0.94 + fresnel * 0.18, 0.0, 0.97);
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
         col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
         gl_FragColor = vec4(col, alpha);
@@ -410,7 +430,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
   root.add(waterMesh);
 
   // === 3. ROAD RIBBON BUILDER (Highway + Harbor Spur + Summit Gravel Trail + Off-Road Park!) ===
-  function buildRibbon(spline, halfW, mat, shoulderMat, tileLen = 18, yOff = 0.06, polyOffset = -1) {
+  function buildRibbon(spline, halfW, mat, shoulderMat, tileLen = 18, yOff = 0.06, polyOffset = -1, followMesh = false) {
     const N = spline.sampleCount;
     const count = spline.closed ? N + 1 : N;
     const pos = [];
@@ -432,14 +452,21 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         arc += Math.hypot(s.pt.x - prev.pt.x, s.pt.y - prev.pt.y, s.pt.z - prev.pt.z);
       }
       const v = arc / tileLen;
-      left.set(s.pt.x - s.right.x * halfW, s.pt.y + yOff, s.pt.z - s.right.z * halfW);
-      right.set(s.pt.x + s.right.x * halfW, s.pt.y + yOff, s.pt.z + s.right.z * halfW);
+      const lx = s.pt.x - s.right.x * halfW;
+      const lz = s.pt.z - s.right.z * halfW;
+      const rx = s.pt.x + s.right.x * halfW;
+      const rz = s.pt.z + s.right.z * halfW;
+      const ly = s.pt.y + yOff;
+      const ry = s.pt.y + yOff;
+      left.set(lx, ly, lz);
+      right.set(rx, ry, rz);
       pos.push(left.x, left.y, left.z, right.x, right.y, right.z);
       uv.push(0, v, 1, v);
 
       if (shoulderMat) {
-        sLeft.set(s.pt.x - s.right.x * (halfW + 3.4), s.pt.y - 0.8, s.pt.z - s.right.z * (halfW + 3.4));
-        sRight.set(s.pt.x + s.right.x * (halfW + 3.4), s.pt.y - 0.8, s.pt.z + s.right.z * (halfW + 3.4));
+        const drop = followMesh ? 9.5 : 0.85;
+        sLeft.set(s.pt.x - s.right.x * (halfW + 3.4), ly - drop, s.pt.z - s.right.z * (halfW + 3.4));
+        sRight.set(s.pt.x + s.right.x * (halfW + 3.4), ry - drop, s.pt.z + s.right.z * (halfW + 3.4));
         sPos.push(sLeft.x, sLeft.y, sLeft.z, left.x, left.y - 0.02, left.z, right.x, right.y - 0.02, right.z, sRight.x, sRight.y, sRight.z);
         sUv.push(0, v * 2, 1, v * 2, 0, v * 2, 1, v * 2);
       }
@@ -504,7 +531,9 @@ export function buildWorld(scene, tex, sky, world, colliders) {
 
   buildRibbon(world.highway, ROAD_HALF_WIDTH, asphaltMat, shoulderMat, 18, 0.06, -1);
   buildRibbon(world.harborSpur, ROAD_HALF_WIDTH * 0.85, asphaltMat, shoulderMat, 16, 0.05, -2);
-  buildRibbon(world.summitTrail, TRAIL_HALF_WIDTH, gravelTrailMat, null, 12, 0.06, -2);
+  buildRibbon(world.gateRoad, 8.8, asphaltMat, shoulderMat, 18, 0.075, -2);
+  buildRibbon(world.summitTrail, 7.2, asphaltMat, shoulderMat, 16, 0.16, -2, true);
+  if (world.eastPeakRoad) buildRibbon(world.eastPeakRoad, 7.2, asphaltMat, shoulderMat, 16, 0.16, -2, true);
   buildRibbon(world.offroadTrail, TRAIL_HALF_WIDTH, gravelTrailMat, null, 12, 0.05, -2);
 
   // Shared ultra-realistic PBR materials for wood, stone, steel & lamps
@@ -563,8 +592,9 @@ export function buildWorld(scene, tex, sky, world, colliders) {
   for (let i = 0; i < world.highway.sampleCount; i += 4) {
     const s = world.highway.samples[i];
     if (world.isOnBridgeSpan(s.pt.x, s.pt.z)) continue;
-    // Skip guardrails right at Harbor spur & Lodge & Summit trail junctions so you can turn off freely!
+    // Skip guardrails right at Harbor spur, Lodge, Summit & Grand City Gate junctions so you can turn off freely!
     if (Math.hypot(s.pt.x - 350, s.pt.z - 45) < 28) continue;
+    if (Math.hypot(s.pt.x - 412, s.pt.z - 180) < 34) continue;
     if (Math.hypot(s.pt.x + 440, s.pt.z + 325) < 28) continue;
     if (Math.hypot(s.pt.x - LODGE_POS.x, s.pt.z - LODGE_POS.z) < 42) continue;
     if (Math.hypot(s.pt.x - (-345), s.pt.z - 448) < 28) continue;
@@ -1030,72 +1060,7 @@ export function buildWorld(scene, tex, sky, world, colliders) {
     lampPositions.push({ x: LIGHTHOUSE_POS.x, y: lhY + 25.6, z: LIGHTHOUSE_POS.z, color: 0xfff3c4, dist: 50, power: 45 });
   }
 
-  // === 8. SNOWY SUMMIT OBSERVATORY DECK & CABIN ===
-  {
-    const sy = world.getTerrainHeight(SUMMIT_POS.x, SUMMIT_POS.z);
-    const sg = new THREE.Group();
-    sg.position.set(SUMMIT_POS.x, sy, SUMMIT_POS.z);
-
-    // Deep stone masonry foundation plinth embedded firmly into the mountain peak
-    const foundation = new THREE.Mesh(new THREE.BoxGeometry(19.6, 16, 17.6), stoneMat);
-    foundation.position.y = -8.2; foundation.castShadow = true; foundation.receiveShadow = true; sg.add(foundation);
-    for (const sx of [-9.4, -3.2, 3.2, 9.4]) {
-      for (const sz of [-8.4, 8.4]) {
-        const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 16.5, 8), oakMat);
-        stilt.position.set(sx, -8.0, sz); stilt.castShadow = true; sg.add(stilt);
-      }
-    }
-
-    const sTeakD = tex.teakDiff.clone(); sTeakD.repeat.set(3.2, 4.0); sTeakD.needsUpdate = true;
-    const sTeakN = tex.teakNor.clone(); sTeakN.repeat.set(3.2, 4.0); sTeakN.needsUpdate = true;
-    const sTeakR = tex.teakRough.clone(); sTeakR.repeat.set(3.2, 4.0); sTeakR.needsUpdate = true;
-    const summitTeakMat = new THREE.MeshStandardMaterial({
-      map: sTeakD, normalMap: sTeakN, normalScale: new THREE.Vector2(2.4, 2.4), roughnessMap: sTeakR, roughness: 0.62, metalness: 0.04,
-    });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(20, 0.8, 18), summitTeakMat);
-    deck.position.y = 0.2; deck.castShadow = true; deck.receiveShadow = true; sg.add(deck);
-
-    // Timber overlook guardrails around scenic cliff edges (-X, +X, -Z), leaving +Z driving approach open
-    const railPostG = new THREE.BoxGeometry(0.24, 1.35, 0.24);
-    for (let x = -9.6; x <= 9.61; x += 3.2) {
-      const p = new THREE.Mesh(railPostG, oakMat); p.position.set(x, 1.25, -8.75); p.castShadow = true; sg.add(p);
-    }
-    const backRail = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.16, 0.22), oakMat);
-    backRail.position.set(0, 1.88, -8.75); backRail.castShadow = true;
-    const backMid = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.12, 0.14), oakMat);
-    backMid.position.set(0, 1.25, -8.75);
-    sg.add(backRail, backMid);
-    colliders.addBox(SUMMIT_POS.x, SUMMIT_POS.z - 8.75, 9.8, 0.3, 0, 0, sy, sy + 2.5);
-    for (const s of [-1, 1]) {
-      const rx = s * 9.75;
-      for (let z = -8.7; z <= 8.71; z += 3.48) {
-        const p = new THREE.Mesh(railPostG, oakMat); p.position.set(rx, 1.25, z); p.castShadow = true; sg.add(p);
-      }
-      const srTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 17.8), oakMat);
-      srTop.position.set(rx, 1.88, 0); srTop.castShadow = true;
-      const srMid = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 17.8), oakMat);
-      srMid.position.set(rx, 1.25, 0);
-      sg.add(srTop, srMid);
-      colliders.addBox(SUMMIT_POS.x + rx, SUMMIT_POS.z, 0.3, 8.9, 0, 0, sy, sy + 2.5);
-    }
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(10, 4.8, 7.5), oakMat);
-    cabin.position.set(-4, 2.8, -4.5); cabin.castShadow = true; cabin.receiveShadow = true; sg.add(cabin);
-    const cRoof = new THREE.Mesh(new THREE.ConeGeometry(7.8, 3.6, 4), roofSlateMat);
-    cRoof.rotation.y = Math.PI * 0.25; cRoof.position.set(-4, 6.8, -4.5); cRoof.castShadow = true; sg.add(cRoof);
-    const cWin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 0.25), lodgeWinMat);
-    cWin.position.set(-4, 3.0, -0.7); sg.add(cWin);
-    const sLamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), lampBulbMat);
-    sLamp.position.set(-0.2, 3.2, -0.5); sg.add(sLamp);
-    lampPositions.push({ x: SUMMIT_POS.x - 0.2, y: sy + 3.2, z: SUMMIT_POS.z - 0.5, color: 0xffcf88, dist: 32, power: 34 });
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 19, 8), steelMat);
-    mast.position.set(7.5, 9.5, -6.5); mast.castShadow = true; sg.add(mast);
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff2d2d, emissive: 0xff2222, emissiveIntensity: 3.0 }));
-    beacon.position.set(7.5, 19.2, -6.5); sg.add(beacon);
-    root.add(sg);
-    colliders.addBox(SUMMIT_POS.x - 4, SUMMIT_POS.z - 4.5, 5.4, 4.1, 0, 0, sy, sy + 10);
-    colliders.addCircle(SUMMIT_POS.x + 7.5, SUMMIT_POS.z - 6.5, 0.8, 2, sy, sy + 20);
-  }
+  // === 8. SNOWY SUMMIT OBSERVATORY (upgraded in section 12 into full Cloudcrest Mountain City!) ===
 
   // === 9. PINE RIDGE CAMPGROUND (cabins + campfire + picnic tables!) ===
   {
@@ -1176,6 +1141,234 @@ export function buildWorld(scene, tex, sky, world, colliders) {
     root.add(tg);
     colliders.addCircle(tx, tz, 2.1, 2, ty, ty + 46);
     turbineRotors.push({ rotor, phase: tx * 0.03 });
+  }
+
+  // === 12. PAVED MOUNTAIN ROAD GUARDRAILS, STREETLAMPS & TWO MOUNTAIN CITIES ===
+  const mountainBuildingAnchors = [];
+  const mountainCanopySpots = [];
+  const mtnRoadPostInst = new THREE.InstancedMesh(postGeo, darkIronMat, 480);
+  const mtnRoadRailInst = new THREE.InstancedMesh(railGeo, steelMat, 480);
+  const mtnLampPoleInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 6.2, 7), darkIronMat, 140);
+  const mtnLampBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 8, 8), lampBulbMat, 140);
+  let mpIdx = 0, mlIdx = 0;
+
+  for (const mRoad of [world.summitTrail, world.eastPeakRoad]) {
+    if (!mRoad) continue;
+    for (let i = 4; i < mRoad.sampleCount - 4; i += 4) {
+      const s = mRoad.samples[i];
+      if (Math.hypot(s.pt.x - SUMMIT_POS.x, s.pt.z - SUMMIT_POS.z) < 76) continue;
+      if (Math.hypot(s.pt.x - EASTPEAK_POS.x, s.pt.z - EASTPEAK_POS.z) < 68) continue;
+      const yaw = Math.atan2(s.tan.x, s.tan.z);
+      for (const side of [-1, 1]) {
+        const px = s.pt.x + s.right.x * side * 7.1;
+        const pz = s.pt.z + s.right.z * side * 7.1;
+        const py = world.sampleMeshHeight ? Math.max(s.pt.y, world.sampleMeshHeight(px, pz)) : s.pt.y;
+        if (mpIdx < 480) {
+          tmpObj.position.set(px, py + 0.44, pz);
+          tmpObj.rotation.set(0, yaw, 0);
+          tmpObj.scale.set(1, 1, 1);
+          tmpObj.updateMatrix();
+          mtnRoadPostInst.setMatrixAt(mpIdx, tmpObj.matrix);
+          tmpObj.position.set(px, py + 0.70, pz);
+          tmpObj.updateMatrix();
+          mtnRoadRailInst.setMatrixAt(mpIdx, tmpObj.matrix);
+          mpIdx++;
+        }
+        if (i % 16 === 0 && side === 1 && mlIdx < 140) {
+          tmpObj.position.set(px + s.right.x * 0.5, py + 3.1, pz + s.right.z * 0.5);
+          tmpObj.rotation.set(0, 0, 0);
+          tmpObj.scale.set(1, 1, 1);
+          tmpObj.updateMatrix();
+          mtnLampPoleInst.setMatrixAt(mlIdx, tmpObj.matrix);
+          tmpObj.position.set(px + s.right.x * 0.5, py + 6.3, pz + s.right.z * 0.5);
+          tmpObj.updateMatrix();
+          mtnLampBulbInst.setMatrixAt(mlIdx, tmpObj.matrix);
+          mlIdx++;
+          lampPositions.push({ x: px, y: py + 6.3, z: pz, color: 0xffd08a, dist: 38, power: 36 });
+        }
+      }
+    }
+  }
+  mtnRoadPostInst.count = mtnRoadRailInst.count = mpIdx;
+  mtnLampPoleInst.count = mtnLampBulbInst.count = mlIdx;
+  [mtnRoadPostInst, mtnRoadRailInst, mtnLampPoleInst, mtnLampBulbInst].forEach((m) => {
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+    root.add(m);
+  });
+
+  // Shared engraved grass, stone masonry & plaza materials for both mountain cities
+  const mtnGrassD = tex.grassGroundDiff.clone(); mtnGrassD.repeat.set(14, 14); mtnGrassD.needsUpdate = true;
+  const mtnEngraveN = (tex.paversNor || tex.stoneNor).clone(); mtnEngraveN.repeat.set(22, 22); mtnEngraveN.needsUpdate = true;
+  const mtnGrassMat = new THREE.MeshStandardMaterial({
+    map: mtnGrassD, normalMap: mtnEngraveN, normalScale: new THREE.Vector2(1.4, 1.4),
+    color: 0x5c9644, roughness: 0.90, metalness: 0.0,
+  });
+  const mtnWallD = tex.stoneDiff.clone(); mtnWallD.repeat.set(26, 3.5); mtnWallD.needsUpdate = true;
+  const mtnWallN = tex.stoneNor.clone(); mtnWallN.repeat.set(26, 3.5); mtnWallN.needsUpdate = true;
+  const mtnWallMat = new THREE.MeshStandardMaterial({
+    map: mtnWallD, normalMap: mtnWallN, normalScale: new THREE.Vector2(1.8, 1.8),
+    color: 0x9c958c, roughness: 0.92, metalness: 0.04,
+  });
+  const mtnPlazaD = (tex.plazaDiff || tex.stoneDiff).clone(); mtnPlazaD.repeat.set(10, 10); mtnPlazaD.needsUpdate = true;
+  const mtnPlazaN = (tex.plazaNor || tex.stoneNor).clone(); mtnPlazaN.repeat.set(10, 10); mtnPlazaN.needsUpdate = true;
+  const mtnPlazaMat = new THREE.MeshStandardMaterial({
+    map: mtnPlazaD, normalMap: mtnPlazaN, normalScale: new THREE.Vector2(1.6, 1.6),
+    color: 0xd9cbb4, roughness: 0.86, metalness: 0.02,
+  });
+  const mtnAsphD = tex.cityAsphDiff ? tex.cityAsphDiff.clone() : tex.roadMap.clone(); mtnAsphD.repeat.set(1, 1); mtnAsphD.needsUpdate = true;
+  const mtnAsphN = tex.cityAsphNor ? tex.cityAsphNor.clone() : tex.roadNormal.clone(); mtnAsphN.repeat.set(1, 1); mtnAsphN.needsUpdate = true;
+  const mtnAsphMat = new THREE.MeshStandardMaterial({ map: mtnAsphD, normalMap: mtnAsphN, color: 0x454c57, roughness: 0.92, metalness: 0.02 });
+  const mtnPineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3626, roughness: 0.95 });
+  const mtnPineLeafMat = new THREE.MeshStandardMaterial({ color: 0x2a572c, roughness: 0.88 });
+  const mtnFoliagePts = [];
+  let mtnConeMeshes = [];
+
+  function applyPlanarTopUV(geo, scale) {
+    const pos = geo.attributes.position;
+    const nrm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, pos.getX(i) * scale, pos.getZ(i) * scale);
+    }
+    uv.needsUpdate = true;
+  }
+
+  function buildMountainCity({ name, cx, cz, baseY, outerR, plazaR, roadR, entryAngle, buildings }) {
+    const cg = new THREE.Group();
+    cg.position.set(cx, baseY, cz);
+    // Deep retaining stone terrace embedded well into mountain summit (crisp tiled stone masonry!)
+    const terrace = new THREE.Mesh(new THREE.CylinderGeometry(outerR, outerR + 10, 26, 40), mtnWallMat);
+    terrace.position.y = -13.02; terrace.receiveShadow = true; cg.add(terrace);
+    // Lush engraved grass outer park apron
+    const gGeo = new THREE.CylinderGeometry(outerR - 0.3, outerR - 0.3, 0.24, 40);
+    applyPlanarTopUV(gGeo, 0.06);
+    const grassRing = new THREE.Mesh(gGeo, mtnGrassMat);
+    grassRing.position.y = 0.0; grassRing.receiveShadow = true; cg.add(grassRing);
+    // Crisp flat planar-UV asphalt circular ring road around central plaza (NO diagonal stripes!)
+    const aGeo = new THREE.CylinderGeometry(roadR + 7.5, roadR + 7.5, 0.28, 40);
+    applyPlanarTopUV(aGeo, 0.09);
+    const ringAsph = new THREE.Mesh(aGeo, mtnAsphMat);
+    ringAsph.position.y = 0.0; ringAsph.receiveShadow = true; cg.add(ringAsph);
+    // Engraved stone central civic plaza
+    const pGeo = new THREE.CylinderGeometry(plazaR, plazaR, 0.32, 36);
+    applyPlanarTopUV(pGeo, 0.08);
+    const plaza = new THREE.Mesh(pGeo, mtnPlazaMat);
+    plaza.position.y = 0.0; plaza.receiveShadow = true; cg.add(plaza);
+    // Ornate carved stone parapet rim (leaving wide road gap along entryAngle!)
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2;
+      let da = a - entryAngle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      if (Math.abs(da) < 0.42) continue;
+      const rx = Math.cos(a) * (outerR - 1.2);
+      const rz = Math.sin(a) * (outerR - 1.2);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.45, 0.9), stoneMat);
+      wall.position.set(rx, 0.72, rz);
+      wall.rotation.y = -a + Math.PI * 0.5;
+      wall.castShadow = true; wall.receiveShadow = true;
+      cg.add(wall);
+      const lampTop = (k % 2 === 0);
+      if (lampTop) {
+        const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.14, 4.6, 7), darkIronMat);
+        lp.position.set(rx, 2.3, rz); cg.add(lp);
+        const lb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 7), lampBulbMat);
+        lb.position.set(rx, 4.7, rz); cg.add(lb);
+        lampPositions.push({ x: cx + rx, y: baseY + 4.7, z: cz + rz, color: 0xffd08a, dist: 36, power: 34 });
+      }
+      colliders.addBox(cx + rx, cz + rz, 5.2, 0.7, -a + Math.PI * 0.5, 1, baseY - 2, baseY + 4);
+    }
+
+    // Place real CC0 GLB building anchors (+ crisp temporary fallbacks & solid box colliders)
+    for (const b of buildings) {
+      const bx = cx + b.ox;
+      const bz = cz + b.oz;
+      const fb = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), stoneMat);
+      fb.position.set(b.ox, b.h * 0.5, b.oz);
+      fb.rotation.y = b.ry;
+      fb.castShadow = true; fb.receiveShadow = true;
+      cg.add(fb);
+      if (!b.noCol) {
+        colliders.addBox(bx, bz, b.w * 0.46, b.d * 0.46, b.ry, 1, baseY - 2, baseY + b.h + 4);
+      }
+      mountainBuildingAnchors.push({ file: b.file, parent: cg, fallback: fb, ox: b.ox, oy: 0.14, oz: b.oz, ry: b.ry, size: b.size, heightCap: b.h });
+    }
+
+    // Ring of lush alpine spruce trees + inner plaza planter trees
+    for (let k = 0; k < 38; k++) {
+      const a = (k / 38) * Math.PI * 2 + 0.08;
+      let da = a - entryAngle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      if (Math.abs(da) < 0.44) continue;
+      const r = outerR - 6.5 - (k % 3) * 2.8;
+      const tx = cx + Math.cos(a) * r;
+      const tz = cz + Math.sin(a) * r;
+      const sc = 0.85 + ((k * 37) % 10) * 0.055;
+      mtnFoliagePts.push({ x: tx, y: baseY + 0.12, z: tz, sc });
+      mountainCanopySpots.push({ x: tx, z: tz, r: 5.2 * sc });
+    }
+    root.add(cg);
+    void name;
+  }
+
+  buildMountainCity({
+    name: 'CLOUDCREST',
+    cx: SUMMIT_POS.x, cz: SUMMIT_POS.z, baseY: 54.08,
+    outerR: 78, plazaR: 26, roadR: 38, entryAngle: 2.19,
+    buildings: [
+      { file: 'town_clock_tower.glb', ox: 0, oz: -22, ry: 0, w: 9, h: 28, d: 9, size: 28 },
+      { file: 'stone_garden_fountain.glb', ox: 0, oz: 0, ry: 0, w: 6, h: 4, d: 6, size: 8 },
+      { file: 'hotel_building.glb', ox: -52, oz: -18, ry: 0.4, w: 20, h: 22, d: 14, size: 22 },
+      { file: 'parisian_apartment_building.glb', ox: -48, oz: 22, ry: -0.45, w: 18, h: 18, d: 13, size: 19 },
+      { file: 'italian_apartment_building.glb', ox: 50, oz: -14, ry: -1.1, w: 18, h: 18, d: 14, size: 19 },
+      { file: 'victorian_commercial_building.glb', ox: 46, oz: 24, ry: -2.0, w: 16, h: 16, d: 13, size: 18 },
+      { file: 'corner_cafe_building.glb', ox: -24, oz: -52, ry: 0.3, w: 14, h: 12, d: 12, size: 14 },
+      { file: 'restaurant_building.glb', ox: 26, oz: -50, ry: -0.35, w: 15, h: 12, d: 12, size: 15 },
+      { file: 'modern_coffee_shop.glb', ox: -16, oz: 54, ry: 3.1, w: 13, h: 9, d: 11, size: 13 },
+      { file: 'indian_market_shop_row.glb', ox: 24, oz: 50, ry: 2.6, w: 18, h: 10, d: 10, size: 18 },
+      { file: 'white_wooden_gazebo.glb', ox: 17, oz: 4, ry: 0, w: 6, h: 6, d: 6, size: 7.5, noCol: true },
+      { file: 'brick_bakery_shop.glb', ox: -18, oz: 6, ry: 1.5, w: 9, h: 9, d: 8, size: 11 },
+    ],
+  });
+
+  buildMountainCity({
+    name: 'EASTPEAK',
+    cx: EASTPEAK_POS.x, cz: EASTPEAK_POS.z, baseY: 46.23,
+    outerR: 68, plazaR: 22, roadR: 33, entryAngle: 2.27,
+    buildings: [
+      { file: 'charminar_monument.glb', ox: 0, oz: 0, ry: 0.4, w: 10, h: 24, d: 10, size: 22 },
+      { file: 'modern_apartment_building.glb', ox: -44, oz: -14, ry: 0.25, w: 17, h: 20, d: 13, size: 20 },
+      { file: 'brick_apartment_building.glb', ox: 44, oz: -18, ry: -1.4, w: 17, h: 17, d: 12, size: 18 },
+      { file: 'hotel_building.glb', ox: 0, oz: -46, ry: 0, w: 20, h: 19, d: 14, size: 20 },
+      { file: 'downtown_storefront_row.glb', ox: 42, oz: 22, ry: -2.2, w: 18, h: 11, d: 11, size: 18 },
+      { file: 'bookstore_storefront.glb', ox: -40, oz: 24, ry: 1.1, w: 13, h: 10, d: 11, size: 13 },
+      { file: 'corner_cafe_building.glb', ox: 18, oz: 44, ry: 2.8, w: 13, h: 11, d: 11, size: 13 },
+      { file: 'wooden_garden_gazebo.glb', ox: -16, oz: -12, ry: 0, w: 6, h: 6, d: 6, size: 7.2, noCol: true },
+      { file: 'flower_shop_storefront.glb', ox: 16, oz: -12, ry: -0.6, w: 9, h: 8, d: 8, size: 10 },
+      { file: 'indian_kirana_grocery_shop.glb', ox: -16, oz: 42, ry: 3.1, w: 12, h: 9, d: 10, size: 12 },
+    ],
+  });
+
+  if (mtnFoliagePts.length) {
+    const tGeo = new THREE.CylinderGeometry(0.32, 0.55, 4.4, 6);
+    const c1Geo = new THREE.ConeGeometry(3.4, 6.2, 7);
+    const c2Geo = new THREE.ConeGeometry(2.5, 5.4, 7);
+    const trInst = new THREE.InstancedMesh(tGeo, mtnPineTrunkMat, mtnFoliagePts.length);
+    const l1Inst = new THREE.InstancedMesh(c1Geo, mtnPineLeafMat, mtnFoliagePts.length);
+    const l2Inst = new THREE.InstancedMesh(c2Geo, mtnPineLeafMat, mtnFoliagePts.length);
+    l1Inst.castShadow = true; l2Inst.castShadow = true;
+    for (let i = 0; i < mtnFoliagePts.length; i++) {
+      const p = mtnFoliagePts[i];
+      tmpObj.rotation.set(0, i * 1.13, 0);
+      tmpObj.scale.set(p.sc, p.sc, p.sc);
+      tmpObj.position.set(p.x, p.y + 2.2 * p.sc, p.z); tmpObj.updateMatrix(); trInst.setMatrixAt(i, tmpObj.matrix);
+      tmpObj.position.set(p.x, p.y + 6.4 * p.sc, p.z); tmpObj.updateMatrix(); l1Inst.setMatrixAt(i, tmpObj.matrix);
+      tmpObj.position.set(p.x, p.y + 9.4 * p.sc, p.z); tmpObj.updateMatrix(); l2Inst.setMatrixAt(i, tmpObj.matrix);
+    }
+    [trInst, l1Inst, l2Inst].forEach((m) => { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); root.add(m); });
+    mtnConeMeshes = [trInst, l1Inst, l2Inst];
   }
 
   // === DYNAMIC 6-LIGHT POOL FOR NIGHT (0 lights during day = HUGE mobile GPU win!) ===
@@ -1309,7 +1502,58 @@ export function buildWorld(scene, tex, sky, world, colliders) {
         ember.position.set(campfireAnchor.x, campfireAnchor.y + 0.55, campfireAnchor.z);
         root.add(ember);
       }
+
+      // Load real CC0 GLB buildings for Cloudcrest & Eastpeak Mountain Cities (cached per filename!)
+      if (mountainBuildingAnchors.length) {
+        const glbCache = new Map();
+        const uniqueFiles = [...new Set(mountainBuildingAnchors.map((a) => a.file))];
+        await Promise.all(uniqueFiles.map(async (file) => {
+          const g = await loadGlb(`./models/city/${file}`).catch(() => null);
+          if (g && g.scene) glbCache.set(file, g.scene);
+        }));
+        for (const a of mountainBuildingAnchors) {
+          const tpl = glbCache.get(a.file);
+          if (!tpl) continue;
+          const m = tpl.clone(true);
+          m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+          m.updateMatrixWorld(true);
+          let box = new THREE.Box3().setFromObject(m);
+          const sz = new THREE.Vector3(); box.getSize(sz);
+          const sc = a.size / Math.max(0.1, Math.max(sz.x, sz.z));
+          m.scale.multiplyScalar(sc);
+          m.updateMatrixWorld(true);
+          box = new THREE.Box3().setFromObject(m);
+          const ctr = new THREE.Vector3(); box.getCenter(ctr);
+          const holder = new THREE.Group();
+          holder.position.set(a.ox, a.oy, a.oz);
+          holder.rotation.y = a.ry;
+          m.position.set(-ctr.x, -box.min.y, -ctr.z);
+          holder.add(m);
+          a.parent.remove(a.fallback);
+          a.parent.add(holder);
+        }
+      }
     },
+    upgradeMountainTrees(pineAsset) {
+      if (!pineAsset || !mtnFoliagePts.length) return;
+      for (const cm of mtnConeMeshes) root.remove(cm);
+      mtnConeMeshes = [];
+      const bInst = new THREE.InstancedMesh(pineAsset.bGeo, pineAsset.barkMat, mtnFoliagePts.length);
+      const lInst = new THREE.InstancedMesh(pineAsset.lGeo, pineAsset.leafMat, mtnFoliagePts.length);
+      for (let i = 0; i < mtnFoliagePts.length; i++) {
+        const p = mtnFoliagePts[i];
+        tmpObj.position.set(p.x, p.y - 0.1, p.z);
+        tmpObj.rotation.set(0, i * 1.43, 0);
+        tmpObj.scale.setScalar(p.sc * 0.85);
+        tmpObj.updateMatrix();
+        bInst.setMatrixAt(i, tmpObj.matrix);
+        lInst.setMatrixAt(i, tmpObj.matrix);
+      }
+      bInst.instanceMatrix.needsUpdate = true; lInst.instanceMatrix.needsUpdate = true;
+      bInst.computeBoundingSphere(); lInst.computeBoundingSphere();
+      root.add(bInst, lInst);
+    },
+    mountainCanopySpots,
     oakMat,
     teakMat,
     stoneMat,

@@ -261,6 +261,11 @@ export async function loadAllTextures(maxAniso = 8) {
     grassTuftMap,
     tireDiff, tireNor,
     sailDiff, sailNor,
+    sandstoneDiff, sandstoneNor, sandstoneRough,
+    paversDiff, paversNor, paversRough,
+    cityAsphDiff, cityAsphNor, cityAsphRough,
+    plazaDiff, plazaNor, plazaRough,
+    engravedStoneDiff, engravedStoneNor, engravedStoneRough,
   ] = await Promise.all([
     loadTex(loader, './textures/asphalt_04_diff.jpg', { srgb: true, repeatX: 2, repeatY: 2, aniso: roadAniso }),
     loadTex(loader, './textures/asphalt_04_nor.jpg', { repeatX: 2, repeatY: 2, aniso: roadAniso }),
@@ -309,12 +314,48 @@ export async function loadAllTextures(maxAniso = 8) {
     loadTex(loader, './textures/offroad_tire_nor.jpg', { repeatX: 4, repeatY: 1, aniso: secAniso }),
     loadTex(loader, './textures/sail_canvas_diff.jpg', { srgb: true, aniso: secAniso }),
     loadTex(loader, './textures/sail_canvas_nor.jpg', { aniso: secAniso }),
+    loadTex(loader, './textures/sandstone_diff.jpg', { srgb: true, repeatX: 1.5, repeatY: 1.5, aniso: roadAniso }),
+    loadTex(loader, './textures/sandstone_nor.jpg', { repeatX: 1.5, repeatY: 1.5, aniso: roadAniso }),
+    loadTex(loader, './textures/sandstone_rough.jpg', { repeatX: 1.5, repeatY: 1.5, aniso: roadAniso }),
+    loadTex(loader, './textures/pavers_diff.jpg', { srgb: true, repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/pavers_nor.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/pavers_rough.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/city_asphalt_diff.jpg', { srgb: true, repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/city_asphalt_nor.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/city_asphalt_rough.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/plaza_brick_diff.jpg', { srgb: true, repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/plaza_brick_nor.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/plaza_brick_rough.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/engraved_stone_diff.jpg', { srgb: true, repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/engraved_stone_nor.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
+    loadTex(loader, './textures/engraved_stone_rough.jpg', { repeatX: 1, repeatY: 1, aniso: roadAniso }),
   ]);
 
   grassTuftMap.wrapS = THREE.ClampToEdgeWrapping;
   grassTuftMap.wrapT = THREE.ClampToEdgeWrapping;
 
   const { roadMap, roadRough } = makeRoadMaps(asphDiff.image, asphRough.image, roadAniso);
+
+  // Monumental carved-bronze Grand Gate frieze plaques
+  function makeGatePlaque(title, subtitle) {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 192;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 192);
+    g.addColorStop(0, '#1c1917'); g.addColorStop(1, '#292524');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 192);
+    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 10; ctx.strokeRect(12, 12, 1000, 168);
+    ctx.strokeStyle = 'rgba(212,175,55,0.45)'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, 976, 144);
+    ctx.fillStyle = '#f5d06e'; ctx.font = '800 72px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(title, 512, 82);
+    ctx.fillStyle = '#e7e5e4'; ctx.font = '600 28px sans-serif';
+    ctx.fillText(subtitle, 512, 140);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = roadAniso;
+    return t;
+  }
 
   return {
     roadMap,
@@ -336,12 +377,22 @@ export async function loadAllTextures(maxAniso = 8) {
     snow3Diff, snow3Nor, snow3Rough,
     tireDiff, tireNor,
     sailDiff, sailNor,
+    sandstoneDiff, sandstoneNor, sandstoneRough,
+    paversDiff, paversNor, paversRough,
+    cityAsphDiff, cityAsphNor, cityAsphRough,
+    plazaDiff, plazaNor, plazaRough,
+    engravedStoneDiff, engravedStoneNor, engravedStoneRough,
     signSpeed: makeSignTexture('speed', '80'),
     signBridge: makeSignTexture('highway', 'GRAND BRIDGE', 'HARBOR  →'),
     signLodge: makeSignTexture('brown', 'ALPINE LODGE', 'FUEL & CAFE'),
     signHarbor: makeSignTexture('brown', 'HARBOR PIER', 'WOODEN SHIPS'),
     signSummit: makeSignTexture('brown', 'SNOWY SUMMIT', '4X4 TRAIL ↑'),
     signOffroad: makeSignTexture('brown', 'OFF-ROAD PARK', 'REDWOOD RALLY'),
+    signCityGate: makeSignTexture('highway', 'HORIZON CITY', 'GRAND GATE  →'),
+    signGateWest: makeGatePlaque('HORIZON CITY', 'GRAND ENTRANCE  •  DOWNTOWN & MARKET'),
+    signGateEast: makeGatePlaque('ALPINE VALLEY', 'SCENIC HIGHWAY  •  LAKE & SUMMIT'),
+    signJungleWest: makeGatePlaque('EMERALD JUNGLE', 'WILDWOOD RESERVE  •  WILDLIFE SAFARI'),
+    signJungleEast: makeGatePlaque('HORIZON CITY', 'TECH EXPRESSWAY  •  METROPOLIS'),
     signChevron: makeSignTexture('chevron', ''),
     signFuel: makeSignTexture('fuel', 'APEX ALPINE STATION  •  OPEN 24H'),
     lodgeWindowMap: makeLodgeWindow(),

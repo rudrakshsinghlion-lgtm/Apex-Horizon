@@ -12,9 +12,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Apex Horizon" />
-  <link rel="stylesheet" href="./assets/styles.css" />
-  <script src="./assets/worker_bundle.js"></script>
-  <script type="module" src="./src/main.js"></script>
+  <link rel="stylesheet" href="./assets/styles.css?v=16" />
+  <script src="./assets/worker_bundle.js?v=16"></script>
+  <script type="module" src="./src/main.js?v=16"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -27,7 +27,7 @@
     <div class="splash-footer">
       <div class="splash-title-row">
         <span class="splash-kicker">HORIZON 3D</span>
-        <span class="splash-sub">Expanded Open World • Real Physics</span>
+        <span class="splash-sub">7 Realms &bull; Christmas Land &bull; Mix Land</span>
       </div>
       <div class="progress-track">
         <div id="loading-bar" class="progress-fill"></div>
@@ -37,16 +37,86 @@
     </div>
   </div>
 
-  <!-- Interactive World Map & Fast Travel Modal -->
+  <!-- Interactive Satellite World Map, Cloud-Blur Zoom, Controls Menu, Humans, Animals & Snowfall Toggles -->
   <div id="map-modal" class="modal-overlay hidden">
     <div class="modal-card map-card">
       <div class="modal-head">
-        <h3>Open World Map — Tap Landmark to Travel</h3>
-        <button id="btn-close-map" class="modal-close" aria-label="Close">&times;</button>
+        <h3>Map &amp; Menu</h3>
+        <div class="map-head-actions">
+          <button id="btn-npc-toggle" class="npc-toggle-btn" type="button" title="Spawn or despawn realistic human pedestrians in the city">
+            <span id="npc-dot" class="srv-dot"></span>
+            <span id="label-npc">HUMANS: OFF</span>
+          </button>
+          <button id="btn-animal-toggle" class="npc-toggle-btn animal" type="button" title="Spawn or despawn realistic 3D animals across the world and jungle">
+            <span id="animal-dot" class="srv-dot"></span>
+            <span id="label-animal">ANIMALS: OFF</span>
+          </button>
+          <button id="btn-snow-toggle" class="npc-toggle-btn snow" type="button" title="Toggle ultra-realistic 3D snowfall inside Christmas Land">
+            <span id="snow-dot" class="srv-dot"></span>
+            <span id="label-snow">SNOW: OFF</span>
+          </button>
+          <button id="btn-close-map" class="modal-close" aria-label="Close">&times;</button>
+        </div>
       </div>
       <div class="map-layout">
-        <canvas id="worldmap-canvas" width="320" height="320"></canvas>
-        <div id="landmark-list" class="landmark-list"></div>
+        <div class="map-viewport-wrap">
+          <div id="map-viewport" class="map-viewport">
+            <canvas id="worldmap-canvas" width="920" height="680"></canvas>
+            <canvas id="worldmap-clouds" width="460" height="340"></canvas>
+            <canvas id="worldmap-overlay" width="920" height="680"></canvas>
+            <div class="map-zoom-controls" id="map-zoom-controls">
+              <button id="btn-map-zoom-in" class="map-ctrl-btn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+              <span id="map-zoom-label" class="map-zoom-label">1.0×</span>
+              <button id="btn-map-zoom-out" class="map-ctrl-btn" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+              <button id="btn-map-zoom-reset" class="map-ctrl-btn fit" type="button" title="Reset view" aria-label="Fit world">FIT</button>
+            </div>
+            <div id="map-hint-line" class="map-hint-line">Zoom in to clear clouds • Tap map to travel</div>
+          </div>
+        </div>
+        <div class="map-side-panel">
+          <div class="menu-section-label">CONTROLS &amp; SETTINGS</div>
+          <div class="menu-settings-grid">
+            <button id="btn-car" class="menu-opt-btn span-2" title="Switch Vehicle / Human / Boat / Drone (V)" type="button">
+              <span class="pill-tag" id="tag-car">CAR</span>
+              <span id="label-car">APEX 458</span>
+            </button>
+            <button id="btn-gfx" class="menu-opt-btn" title="Graphics Preset (G)" type="button">
+              <span class="pill-tag">GFX</span>
+              <span id="label-gfx">HIGH</span>
+            </button>
+            <button id="btn-time" class="menu-opt-btn" title="Sky &amp; Time (T)" type="button">
+              <span class="pill-tag">SKY</span>
+              <span id="label-time">GOLDEN</span>
+            </button>
+            <button id="btn-camera" class="menu-opt-btn" title="Camera View (C)" type="button">
+              <span class="pill-tag">CAM</span>
+              <span id="label-camera">CHASE</span>
+            </button>
+            <button id="btn-lights" class="menu-opt-btn" title="Headlights (L)" type="button">
+              <span class="pill-tag">LIGHTS</span>
+              <span id="label-lights">AUTO</span>
+            </button>
+            <button id="btn-audio" class="menu-opt-btn" title="Audio (M)" type="button">
+              <span class="pill-tag">SFX</span>
+              <span id="label-audio">ON</span>
+            </button>
+            <button id="btn-server" class="menu-opt-btn" title="Game Server Mode" type="button">
+              <span class="opt-inline"><span id="srv-dot" class="srv-dot on"></span><span class="pill-tag">SRV</span></span>
+              <span id="label-server">LOCAL</span>
+            </button>
+            <button id="btn-install" class="menu-opt-btn" title="Install App / Offline Pack" type="button">
+              <span class="opt-inline"><span id="install-dot" class="srv-dot"></span><span id="label-install" class="pill-tag">APP</span></span>
+            </button>
+            <button id="btn-credits" class="menu-opt-btn" title="Credits" type="button">
+              <span class="pill-tag">INFO</span>
+            </button>
+            <button id="btn-reset" class="menu-opt-btn warn span-2" title="Reset to Road (R)" type="button">
+              <span class="pill-tag">RESET TO ROAD</span>
+            </button>
+          </div>
+          <div class="menu-section-label">LOCATIONS</div>
+          <div id="landmark-list" class="landmark-list"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -61,8 +131,8 @@
       <div class="modal-body">
         <p><strong>Ferrari 458 Italia</strong> &mdash; by <em>vicent091036</em> (Three.js examples), <strong>CC BY 4.0</strong>.</p>
         <p><strong>Car Concept</strong> &mdash; Khronos glTF Sample Assets, <strong>CC BY 4.0</strong>.</p>
-        <p><strong>Land Cruiser Overland, Baja Truck, Jeep 4x4, Powerboat, Motor Yacht, Drone &amp; Campfire</strong> &mdash; <em>Mint.gg</em>, <strong>CC0 1.0</strong>.</p>
-        <p><strong>Tall Sailing Ship, Mossy Boulders, Wooden Crates, Dandelions, Snow/Cliff/Grass PBR Maps, HDRIs, Fern &amp; Shrub</strong> &mdash; <em>Poly Haven</em>, <strong>CC0 1.0</strong>.</p>
+        <p><strong>Land Cruiser Overland, Baja Truck, Jeep 4x4, Powerboat, Motor Yacht, Drone, Campfire, Monumental Gate, City Skyscrapers, Shops &amp; Street Props</strong> &mdash; <em>Mint.gg</em>, <strong>CC0 1.0</strong>.</p>
+        <p><strong>Tall Sailing Ship, Mossy Boulders, Wooden Crates, Dandelions, Snow/Cliff/Grass/Sandstone/Pavers/Asphalt PBR Maps, HDRIs, Fern &amp; Shrub</strong> &mdash; <em>Poly Haven</em>, <strong>CC0 1.0</strong>.</p>
         <p><strong>Branching Trees</strong> &mdash; <em>@dgreenheck/ez-tree</em> by Daniel Greenheck, <strong>MIT</strong>.</p>
         <p><strong>Engine</strong> &mdash; Three.js (MIT), Google Draco Decoder (Apache 2.0), 120Hz Web Worker Physics.</p>
       </div>
@@ -136,7 +206,7 @@
             <div id="pwa-cache-bar" class="pwa-progress-fill"></div>
           </div>
           <p id="pwa-cache-text" class="pwa-cache-text">Checking offline cache...</p>
-          <button id="btn-pwa-cache" class="pwa-cache-btn" type="button">DOWNLOAD OFFLINE PACK (~34 MB)</button>
+          <button id="btn-pwa-cache" class="pwa-cache-btn" type="button">DOWNLOAD OFFLINE PACK (~46 MB)</button>
         </div>
       </div>
     </div>
@@ -154,59 +224,24 @@
       </div>
 
       <div class="top-actions">
-        <button id="btn-server" class="hud-pill" title="Game Server Mode">
-          <span id="srv-dot" class="srv-dot on"></span>
-          <span class="pill-tag">SRV</span>
-          <span id="label-server">LOCAL</span>
-        </button>
-        <button id="btn-camera" class="hud-pill" title="Camera View (C)">
-          <span class="pill-tag">CAM</span>
-          <span id="label-camera">CHASE</span>
-        </button>
-        <button id="btn-time" class="hud-pill" title="Sky &amp; Time (T)">
-          <span class="pill-tag">SKY</span>
-          <span id="label-time">GOLDEN</span>
-        </button>
-        <button id="btn-car" class="hud-pill" title="Switch Vehicle / Boat / Drone (V)">
-          <span class="pill-tag" id="tag-car">CAR</span>
-          <span id="label-car">APEX 458</span>
-        </button>
-        <button id="btn-lights" class="hud-pill" title="Headlights (L)">
-          <span class="pill-tag">LIGHTS</span>
-          <span id="label-lights">AUTO</span>
-        </button>
-        <button id="btn-gfx" class="hud-pill" title="Graphics Preset (G)">
-          <span class="pill-tag">GFX</span>
-          <span id="label-gfx">HIGH</span>
-        </button>
-        <button id="btn-audio" class="hud-pill" title="Audio (M)">
-          <span class="pill-tag">SFX</span>
-          <span id="label-audio">ON</span>
-        </button>
-        <button id="btn-map" class="hud-pill" title="World Map (N)">
-          <span class="pill-tag">MAP</span>
-        </button>
-        <button id="btn-install" class="hud-pill" title="Install App / Offline Pack">
-          <span id="install-dot" class="srv-dot"></span>
-          <span id="label-install" class="pill-tag">APP</span>
-        </button>
-        <button id="btn-credits" class="hud-pill" title="Credits">
-          <span class="pill-tag">INFO</span>
-        </button>
-        <button id="btn-reset" class="hud-pill warn" title="Reset to Road (R)">
-          <span class="pill-tag">RESET</span>
+        <button id="btn-map" class="hud-pill menu-launch-pill" title="World Map &amp; Menu (N)" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+          <span class="pill-tag">MAP / MENU</span>
         </button>
       </div>
     </div>
 
     <div class="hud-bottom">
       <div class="touch-steer-group" id="touch-left-controls">
-        <button id="btn-steer-left" class="touch-btn steer-btn" aria-label="Steer Left">
+        <button id="btn-steer-left" class="touch-btn steer-btn" aria-label="Steer Left" type="button">
           <svg viewBox="0 0 24 24" width="32" height="32"><path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
         </button>
-        <button id="btn-steer-right" class="touch-btn steer-btn" aria-label="Steer Right">
+        <button id="btn-steer-right" class="touch-btn steer-btn" aria-label="Steer Right" type="button">
           <svg viewBox="0 0 24 24" width="32" height="32"><path fill="currentColor" d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
         </button>
+      </div>
+      <div id="human-joystick" class="human-joystick hidden-el" role="application" aria-label="Movement Joystick">
+        <div id="joystick-knob" class="joystick-knob"></div>
       </div>
 
       <div class="right-cluster">
@@ -233,13 +268,51 @@
         </button>
 
         <div class="touch-pedal-group" id="touch-right-controls">
+          <button id="btn-sit" class="touch-btn sit-btn hidden-el" aria-label="Sit or Stand" type="button">SIT</button>
           <div id="drone-alt-group" class="drone-alt-group hidden-el">
-            <button id="btn-alt-up" class="touch-btn alt-btn" aria-label="Ascend">UP ▲</button>
-            <button id="btn-alt-down" class="touch-btn alt-btn" aria-label="Descend">DN ▼</button>
+            <button id="btn-alt-up" class="touch-btn alt-btn" aria-label="Ascend" type="button">UP ▲</button>
+            <button id="btn-alt-down" class="touch-btn alt-btn" aria-label="Descend" type="button">DN ▼</button>
           </div>
-          <button id="btn-handbrake" class="touch-btn drift-btn" aria-label="Drift">DRIFT</button>
-          <button id="btn-brake" class="touch-btn pedal-btn brake-btn" aria-label="Brake / Reverse">BRAKE</button>
-          <button id="btn-gas" class="touch-btn pedal-btn gas-btn" aria-label="Accelerate">GAS</button>
+          <button id="btn-handbrake" class="touch-btn drift-btn" aria-label="Drift" type="button">DRIFT</button>
+          <button id="btn-brake" class="touch-btn pedal-btn brake-btn" aria-label="Brake / Reverse" type="button">
+            <svg class="pedal-icon brake-svg" viewBox="0 0 64 78" aria-hidden="true">
+              <defs>
+                <linearGradient id="brkMetal" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f1f5f9"/>
+                  <stop offset="45%" stop-color="#94a3b8"/>
+                  <stop offset="100%" stop-color="#334155"/>
+                </linearGradient>
+              </defs>
+              <path d="M27 2h10v24H27z" fill="#475569" stroke="#1e293b" stroke-width="2"/>
+              <rect x="6" y="22" width="52" height="50" rx="11" fill="url(#brkMetal)" stroke="#f87171" stroke-width="2.6"/>
+              <rect x="13" y="31" width="38" height="6" rx="3" fill="#0f172a" opacity="0.82"/>
+              <rect x="13" y="42" width="38" height="6" rx="3" fill="#0f172a" opacity="0.82"/>
+              <rect x="13" y="53" width="38" height="6" rx="3" fill="#0f172a" opacity="0.82"/>
+              <rect x="16" y="64" width="32" height="3.2" rx="1.6" fill="#ef4444" opacity="0.9"/>
+            </svg>
+          </button>
+          <button id="btn-gas" class="touch-btn pedal-btn gas-btn" aria-label="Accelerate" type="button">
+            <svg class="pedal-icon gas-svg" viewBox="0 0 58 96" aria-hidden="true">
+              <defs>
+                <linearGradient id="gasMetal" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f8fafc"/>
+                  <stop offset="42%" stop-color="#cbd5e1"/>
+                  <stop offset="100%" stop-color="#475569"/>
+                </linearGradient>
+              </defs>
+              <path d="M25 2h8v16h-8z" fill="#475569" stroke="#1e293b" stroke-width="2"/>
+              <rect x="11" y="12" width="36" height="78" rx="9" fill="url(#gasMetal)" stroke="#34d399" stroke-width="2.6"/>
+              <circle cx="22" cy="27" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="36" cy="27" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="22" cy="41" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="36" cy="41" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="22" cy="55" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="36" cy="55" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="22" cy="69" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <circle cx="36" cy="69" r="3.4" fill="#0f172a" opacity="0.84"/>
+              <rect x="18" y="80" width="22" height="3.2" rx="1.6" fill="#10b981" opacity="0.95"/>
+            </svg>
+          </button>
         </div>
       </div>
     </div>
