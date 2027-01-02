@@ -5,7 +5,7 @@ An ultra-realistic 3D open-world driving, boating, sailing, drone, and playable-
 ## Play & Download
 
 - **Play in Browser (GitHub Pages):** [https://rudrakshsinghlion-lgtm.github.io/Apex-Horizon/](https://rudrakshsinghlion-lgtm.github.io/Apex-Horizon/)
-- **Download Android APK (v16 Mix Land):** [GitHub Release v16 — `ApexHorizon3D-v16-MixLand.apk`](https://github.com/rudrakshsinghlion-lgtm/Apex-Horizon/releases/tag/v16) (68.6 MB)
+- **Download Android APK (v16 Mix Land):** [ApexHorizon3D-v16-MixLand.apk](https://github.com/rudrakshsinghlion-lgtm/Apex-Horizon/raw/main/ApexHorizon3D-v16-MixLand.apk) (68.6 MB) — also see [Release v16](https://github.com/rudrakshsinghlion-lgtm/Apex-Horizon/releases/tag/v16)
 - **Install as App (PWA — Offline Ready):** Open the GitHub Pages link on Android Chrome, desktop Chrome/Edge, or iOS Safari and tap **APP** inside the Map & Menu panel (or browser *Install app* / *Add to Home Screen*).
 
 ## 7 Connected Realms (6 Auto-Opening Grand Gates)
